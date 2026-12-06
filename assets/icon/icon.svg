@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E2A3D"/>
+      <stop offset="100%" stop-color="#121926"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67E8F9"/>
+      <stop offset="100%" stop-color="#22B8D8"/>
+    </linearGradient>
+    <filter id="glow" x="-10%" y="-10%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#22D3EE" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+  <!-- Squircle background -->
+  <rect x="16" y="16" width="224" height="224" rx="56" ry="56" fill="url(#bg)"/>
+  <rect x="16.5" y="16.5" width="223" height="223" rx="55.5" ry="55.5" fill="none" stroke="#2E3D52" stroke-width="1"/>
+  <!-- Magnifying glass -->
+  <g filter="url(#glow)" fill="none" stroke="url(#accent)" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="118" cy="114" r="38" stroke-width="11"/>
+    <line x1="146" y1="142" x2="182" y2="178" stroke-width="12"/>
+  </g>
+  <!-- Command prompt hint inside lens -->
+  <g fill="none" stroke="#67E8F9" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.95">
+    <polyline points="100,101 114,114 100,127"/>
+    <line x1="122" y1="127" x2="136" y2="127"/>
+  </g>
+</svg>
