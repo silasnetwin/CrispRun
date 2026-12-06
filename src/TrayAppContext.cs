@@ -71,11 +71,12 @@ internal sealed class TrayAppContext : ApplicationContext
     private ContextMenuStrip BuildMenu()
     {
         return TrayMenu.Create(
-            new TrayMenuItem("CrispRun öffnen", TrayIconKind.Search, ShowLauncher, shortcutHint: _settings.Hotkey, bold: true),
-            new TrayMenuItem("Index neu laden", TrayIconKind.Refresh, ReloadIndex),
-            new TrayMenuItem("Einstellungen...", TrayIconKind.Settings, OpenSettings),
+            new TrayMenuItem("CrispRun öffnen", ShowLauncher, shortcutHint: TrayMenu.FormatShortcut(_settings.Hotkey)),
+            new TrayMenuItem("Index neu laden", ReloadIndex),
             TrayMenu.Separator(),
-            new TrayMenuItem("Beenden", TrayIconKind.Power, ExitApp)
+            new TrayMenuItem("Einstellungen...", OpenSettings),
+            TrayMenu.Separator(),
+            new TrayMenuItem("Beenden", ExitApp)
         );
     }
 
