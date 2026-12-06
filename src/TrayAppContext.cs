@@ -138,9 +138,9 @@ internal sealed class TrayAppContext : ApplicationContext
         if (!_hotkey.Register(_settings.Hotkey))
         {
             // Fallback to default
-            if (!_settings.Hotkey.Equals("Alt+Space", StringComparison.OrdinalIgnoreCase))
+            if (!_settings.Hotkey.Equals("Ctrl+Space", StringComparison.OrdinalIgnoreCase))
             {
-                _hotkey.Register("Alt+Space");
+                _hotkey.Register("Ctrl+Space");
             }
         }
     }
@@ -240,5 +240,6 @@ internal sealed class DarkMenuColors : ProfessionalColorTable
     public override Color SeparatorDark => Border;
     public override Color SeparatorLight => Border;
 }
+
 
 

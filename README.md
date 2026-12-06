@@ -58,10 +58,11 @@
 
 | Shortcut | Action |
 |---|---|
-| `Alt + Space` | Open / close CrispRun (default, configurable) |
+| `Ctrl + Space` | Open / close CrispRun (default, configurable) |
 | `↑` / `↓` | Move through results |
 | `Enter` | Run the selected result |
-| `Tab` / `Ctrl + C` | Copy calculator or conversion result |
+| `Tab` | Autocomplete selected result into the search bar |
+| `Ctrl + C` | Copy selected/calculated result |
 | `Esc` | Close the launcher |
 
 ## System Commands
@@ -83,7 +84,7 @@
 CrispRun stores its settings in `%AppData%\CrispRun\settings.json` and currency rates in `%AppData%\CrispRun\rates.json`.
 
 Configurable options:
-- Global hotkey (default: `Alt + Space`)
+- Global hotkey (default: `Ctrl + Space`)
 - Web search prefixes (`g`, `yt`, `gh`)
 - Start with Windows (autostart)
 

@@ -60,7 +60,8 @@ internal sealed class LauncherForm : Form
             Font = new Font("Segoe UI", 18f, FontStyle.Regular, GraphicsUnit.Point),
             Location = new Point(52, 22),
             Width = 560,
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            PlaceholderText = "Apps suchen, rechnen (12*8) oder Befehl (>) eingeben…"
         };
 
         _resultsPanel = new ResultsPanel
@@ -145,6 +146,53 @@ internal sealed class LauncherForm : Form
             using var sepPen = new Pen(Border, 1);
             g.DrawLine(sepPen, 12, 71, Width - 12, 71);
         }
+
+        // keycap badges for active result
+        if (_results.Count > 0)
+        {
+            DrawKeycaps(g);
+        }
+    }
+
+    private void DrawKeycaps(Graphics g)
+    {
+        var labels = new[] { "Tab ⇥", "Enter ↵" };
+        using var font = new Font("Segoe UI", 8.25f, FontStyle.Regular, GraphicsUnit.Point);
+        using var textBrush = new SolidBrush(Color.FromArgb(170, 185, 200));
+        using var fill = new SolidBrush(Color.FromArgb(36, 44, 58));
+        using var border = new Pen(Color.FromArgb(64, 78, 98), 1);
+
+        int right = Width - 14;
+        int y = 24;
+        for (int i = labels.Length - 1; i >= 0; i--)
+        {
+            var s = labels[i];
+            var size = g.MeasureString(s, font);
+            int w = (int)size.Width + 14;
+            int h = 24;
+            int x = right - w;
+            var rect = new Rectangle(x, y, w, h);
+            using (var path = RoundedRect(rect, 6))
+            {
+                g.FillPath(fill, path);
+                g.DrawPath(border, path);
+            }
+            g.DrawString(s, font, textBrush, x + 7, y + 4);
+            right = x - 8;
+        }
+    }
+
+    private static GraphicsPath RoundedRect(Rectangle rect, int radius)
+    {
+        var path = new GraphicsPath();
+        int d = radius * 2;
+        d = Math.Min(d, Math.Min(rect.Width, rect.Height));
+        path.AddArc(rect.X, rect.Y, d, d, 180, 90);
+        path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90);
+        path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
+        path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
     }
 
     public void ToggleVisibility()
@@ -195,7 +243,7 @@ internal sealed class LauncherForm : Form
         Width = width;
         Left = x;
         Top = y;
-        _input.Width = Width - 80;
+        _input.Width = Width - 220;
         _resultsPanel.Width = Width - 2;
     }
 
@@ -243,7 +291,7 @@ internal sealed class LauncherForm : Form
         _resultsPanel.Visible = _results.Count > 0;
         int baseH = 72;
         Height = baseH + (_resultsPanel.Visible ? panelH + 2 : 0);
-        _input.Width = Width - 80;
+        _input.Width = Width - 220;
         _resultsPanel.Width = Width - 2;
         Invalidate();
     }
@@ -292,26 +340,49 @@ internal sealed class LauncherForm : Form
             return;
         }
 
-        if (e.KeyCode == Keys.Tab || (e.Control && e.KeyCode == Keys.C))
+        if (e.Control && e.KeyCode == Keys.C)
         {
-            // Copy calculator/converter result
             if (_results.Count > 0)
             {
                 var r = _results[Math.Clamp(_selectedIndex, 0, _results.Count - 1)];
-                if (!string.IsNullOrEmpty(r.CopyText))
-                {
-                    e.Handled = true;
-                    e.SuppressKeyPress = true;
-                    CalculatorPlugin.CopyToClipboard(r.CopyText);
-                    HideLauncher();
-                    return;
-                }
-            }
-            if (e.KeyCode == Keys.Tab)
-            {
+                var copy = !string.IsNullOrEmpty(r.CopyText) ? r.CopyText : r.Title;
                 e.Handled = true;
                 e.SuppressKeyPress = true;
+                CalculatorPlugin.CopyToClipboard(copy);
+                return;
             }
+        }
+
+        if (e.KeyCode == Keys.Tab)
+        {
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+            if (_results.Count > 0)
+            {
+                var r = _results[Math.Clamp(_selectedIndex, 0, _results.Count - 1)];
+                string completion = GetCompletionText(r, _input.Text);
+                if (!string.IsNullOrWhiteSpace(completion))
+                {
+                    _suppressTextEvents = true;
+                    _input.Text = completion;
+                    _input.SelectionStart = _input.Text.Length;
+                    _input.SelectionLength = 0;
+                    _suppressTextEvents = false;
+
+                    // For calculator/converter results, keep the result visible (no re-search noise)
+                    if (r.Kind == ResultKind.Calculator || r.Kind == ResultKind.Converter)
+                    {
+                        _debounce.Stop();
+                    }
+                    else
+                    {
+                        // Re-run search so the completed text filters further
+                        _debounce.Stop();
+                        RunSearch();
+                    }
+                }
+            }
+            return;
         }
     }
 
@@ -325,6 +396,37 @@ internal sealed class LauncherForm : Form
             r.Execute?.Invoke();
         }
         catch (Exception ex) { Program.Log(ex); }
+    }
+
+    private static string GetCompletionText(SearchResult result, string currentQuery)
+    {
+        var q = currentQuery ?? string.Empty;
+        bool hasCommandPrefix = q.TrimStart().StartsWith(">");
+
+        return result.Kind switch
+        {
+            ResultKind.Calculator or ResultKind.Converter => result.CopyText ?? result.Title,
+            ResultKind.SystemCommand => hasCommandPrefix ? ">" + GetCommandKeyword(result.Title) : GetCommandKeyword(result.Title),
+            ResultKind.WebSearch => q, // keep as-is
+            ResultKind.App => result.Title,
+            _ => result.Title
+        };
+    }
+
+    private static string GetCommandKeyword(string title)
+    {
+        return title.Trim().ToLowerInvariant() switch
+        {
+            "lock" => "lock",
+            "sleep" => "sleep",
+            "restart" => "restart",
+            "shutdown" => "shutdown",
+            "empty recycle bin" => "recycle",
+            "crisprun settings" => "settings",
+            "reload index" => "reload index",
+            "show local ip" => "ip",
+            _ => title.Trim()
+        };
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -364,6 +466,23 @@ internal sealed class LauncherForm : Form
 
     public event Action? SettingsApplied;
 
+    protected override void WndProc(ref Message m)
+    {
+        const int WM_SYSCOMMAND = 0x0112;
+        const int SC_KEYMENU = 0xF100;
+        if (m.Msg == WM_SYSCOMMAND)
+        {
+            int cmd = (m.WParam.ToInt32() & 0xFFF0);
+            if (cmd == SC_KEYMENU)
+            {
+                // Prevent Alt-based system menu stealing focus/opening
+                m.Result = IntPtr.Zero;
+                return;
+            }
+        }
+        base.WndProc(ref m);
+    }
+
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         if (keyData == Keys.Escape)
@@ -374,6 +493,7 @@ internal sealed class LauncherForm : Form
         return base.ProcessCmdKey(ref msg, keyData);
     }
 }
+
 
 
 

@@ -5,7 +5,7 @@ namespace CrispRun;
 
 internal sealed class AppSettings
 {
-    public string Hotkey { get; set; } = "Alt+Space";
+    public string Hotkey { get; set; } = "Ctrl+Space";
     public bool Autostart { get; set; } = true;
     public string SearchEnginePrefix { get; set; } = "g";
     public string YouTubePrefix { get; set; } = "yt";
@@ -38,7 +38,14 @@ internal sealed class AppSettings
             if (File.Exists(SettingsPath))
             {
                 var json = File.ReadAllText(SettingsPath);
-                return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+                var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+                // Migrate old default that conflicts with Windows system menu
+                if (string.Equals(settings.Hotkey, "Alt+Space", StringComparison.OrdinalIgnoreCase))
+                {
+                    settings.Hotkey = "Ctrl+Space";
+                    settings.Save();
+                }
+                return settings;
             }
         }
         catch { }
@@ -62,3 +69,4 @@ internal sealed class AppSettings
         Save();
     }
 }
+

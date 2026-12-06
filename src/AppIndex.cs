@@ -17,15 +17,15 @@ internal sealed class AppIndex
 
     public void Build()
     {
-        var list = new List<AppEntry>(256);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var candidates = new List<AppEntry>(256);
 
         void Add(string name, string path, string launchTarget, string? args = null, string kind = "App")
         {
             if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(launchTarget)) return;
-            var key = name + "|" + launchTarget;
-            if (!seen.Add(key)) return;
-            list.Add(new AppEntry { Name = name.Trim(), Path = path, LaunchTarget = launchTarget, Arguments = args, Kind = kind });
+            var normalized = NormalizeName(name);
+            if (string.IsNullOrWhiteSpace(normalized)) return;
+            if (IsSquirrelUpdate(name, launchTarget, path)) return;
+            candidates.Add(new AppEntry { Name = name.Trim(), Path = path, LaunchTarget = launchTarget, Arguments = args, Kind = kind });
         }
 
         // 1) Start menu .lnk files
@@ -47,8 +47,8 @@ internal sealed class AppIndex
                 {
                     var name = Path.GetFileNameWithoutExtension(lnk);
                     if (ShouldSkipStartMenu(name, lnk)) continue;
-                    var (target, args) = ResolveShortcut(lnk);
-                    // Use lnk itself as icon source (it carries the right icon) and as launch target
+                    var (target, _) = ResolveShortcut(lnk);
+                    if (!string.IsNullOrWhiteSpace(target) && IsSquirrelUpdate(name, target, lnk)) continue;
                     Add(name, lnk, lnk, null, "App");
                 }
                 catch { }
@@ -56,13 +56,22 @@ internal sealed class AppIndex
         }
 
         // 2) Registry App Paths
-        ReadAppPaths(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths", Add, seen);
-        ReadAppPaths(Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths", Add, seen);
+        ReadAppPaths(Registry.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths", Add);
+        ReadAppPaths(Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths", Add);
 
         // 3) UWP / AppsFolder
         TryIndexAppsFolder(Add);
 
-        // Sort alphabetically as baseline
+        // Deduplicate by normalized name, keep best entry
+        var best = new Dictionary<string, AppEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var c in candidates)
+        {
+            var key = NormalizeName(c.Name);
+            if (!best.TryGetValue(key, out var existing) || IsBetter(c, existing))
+                best[key] = c;
+        }
+
+        var list = best.Values.ToList();
         list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
 
         lock (_lock)
@@ -79,7 +88,74 @@ internal sealed class AppIndex
         if (lower.Contains("uninstall") || lower.Contains("deinstall")) return true;
         if (lower.Contains("readme") || lower.Contains("help") || lower.Contains("documentation")) return true;
         if (lower.Contains("release notes")) return true;
+        // Squirrel helper/update shortcuts
+        if (lower == "update" || lower.Contains("squirrel")) return true;
         return false;
+    }
+
+    private static string NormalizeName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return string.Empty;
+        var s = name.Trim().ToLowerInvariant();
+        s = s.Replace(".exe", "", StringComparison.Ordinal);
+        s = s.Replace(".lnk", "", StringComparison.Ordinal);
+        // collapse whitespace
+        s = string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        return s;
+    }
+
+    private static bool IsSquirrelUpdate(string name, string launchTarget, string path)
+    {
+        string all = $"{name} {launchTarget} {path}".ToLowerInvariant();
+        string fileName = System.IO.Path.GetFileName(launchTarget.Trim().Trim('"'));
+        if (fileName.Equals("update.exe", StringComparison.OrdinalIgnoreCase)) return true;
+        if (fileName.Equals("squirrel.exe", StringComparison.OrdinalIgnoreCase)) return true;
+        // Common Squirrel layout: ...\app-1.2.3\Update.exe or package has Update.exe as launcher
+        if (all.Contains("\\squirrel\\") || all.Contains("/squirrel/")) return true;
+        return false;
+    }
+
+    private static bool IsBetter(AppEntry candidate, AppEntry existing)
+    {
+        return ScoreEntry(candidate) > ScoreEntry(existing);
+    }
+
+    private static int ScoreEntry(AppEntry e)
+    {
+        int score = 0;
+        string p = e.Path ?? string.Empty;
+        string t = e.LaunchTarget ?? string.Empty;
+
+        bool pathIsLnk = p.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
+        bool pathIsExe = p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+        bool targetIsLnk = t.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
+        bool targetIsExe = t.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+        bool isAppsFolder = t.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase);
+
+        // Prefer real .lnk / .exe targets (spec)
+        if (targetIsLnk) score += 60;
+        if (targetIsExe) score += 70;
+        if (pathIsLnk) score += 40;
+        if (pathIsExe) score += 30;
+        if (isAppsFolder) score += 20;
+
+        // Prefer entries whose icon source exists
+        if (File.Exists(p)) score += 40;
+        if (File.Exists(t)) score += 20;
+
+        // Prefer non-generic icon candidates: .lnk usually carries app icon
+        if (pathIsLnk) score += 20;
+
+        // Penalize obvious helper names
+        var name = e.Name.ToLowerInvariant();
+        if (name.Contains("update")) score -= 200;
+        if (name.Contains("helper")) score -= 50;
+        if (name.Contains("uninstall")) score -= 200;
+
+        // Slight preference for shorter/cleaner display names
+        score -= Math.Min(e.Name.Length, 40);
+
+        return score;
     }
 
     private static (string? target, string? args) ResolveShortcut(string lnkPath)
@@ -110,7 +186,7 @@ internal sealed class AppIndex
         }
     }
 
-    private static void ReadAppPaths(RegistryKey root, string subKey, Action<string, string, string, string?, string> add, HashSet<string> seen)
+    private static void ReadAppPaths(RegistryKey root, string subKey, Action<string, string, string, string?, string> add)
     {
         try
         {
@@ -127,7 +203,6 @@ internal sealed class AppIndex
                     path = path.Trim().Trim('"');
                     if (!File.Exists(path)) continue;
                     var display = Path.GetFileNameWithoutExtension(name);
-                    // avoid ugly short names
                     if (display.Length <= 2) continue;
                     add(display, path, path, null, "App");
                 }

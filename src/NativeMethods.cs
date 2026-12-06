@@ -50,6 +50,24 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool LockWorkStation();
 
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool AllowSetForegroundWindow(int dwProcessId);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool BringWindowToTop(IntPtr hWnd);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+    public static readonly IntPtr HWND_TOPMOST = new(-1);
+    public const uint SWP_NOMOVE = 0x0002;
+    public const uint SWP_NOSIZE = 0x0001;
+    public const uint SWP_SHOWWINDOW = 0x0040;
+    public const int ASFW_ANY = -1;
+
     [LibraryImport("dwmapi.dll")]
     public static partial int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
@@ -74,18 +92,30 @@ internal static partial class NativeMethods
     public static void ForceForeground(IntPtr handle)
     {
         if (handle == IntPtr.Zero) return;
+        try { AllowSetForegroundWindow(ASFW_ANY); } catch { }
+
         var fg = GetForegroundWindow();
         uint fgThread = GetWindowThreadProcessId(fg, out _);
         uint curThread = GetCurrentThreadId();
-        if (fgThread != curThread)
+        bool attached = false;
+        try
         {
-            AttachThreadInput(curThread, fgThread, true);
+            if (fgThread != curThread && fgThread != 0)
+            {
+                attached = AttachThreadInput(curThread, fgThread, true);
+            }
+
+            ShowWindow(handle, 5); // SW_SHOW
+            SetWindowPos(handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+            BringWindowToTop(handle);
             SetForegroundWindow(handle);
-            AttachThreadInput(curThread, fgThread, false);
         }
-        else
+        finally
         {
-            SetForegroundWindow(handle);
+            if (attached)
+            {
+                AttachThreadInput(curThread, fgThread, false);
+            }
         }
     }
 
@@ -121,3 +151,4 @@ internal static partial class NativeMethods
     public const uint SHERB_NOPROGRESSUI = 0x00000002;
     public const uint SHERB_NOSOUND = 0x00000004;
 }
+
