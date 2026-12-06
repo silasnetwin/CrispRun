@@ -47,7 +47,8 @@ internal static class SystemCommandPlugin
             Execute = action,
             Score = 0,
             CopyText = null,
-            IconPath = null
+            IconPath = null,
+            Badge = "system"
         };
     }
 
@@ -75,7 +76,8 @@ internal static class SystemCommandPlugin
                     Kind = cmd.Kind,
                     Execute = cmd.Execute,
                     CopyText = cmd.CopyText,
-                    Score = 800 + score
+                    Score = 800 + score,
+                    Badge = "system"
                 });
             }
         }
@@ -91,6 +93,7 @@ internal static class SystemCommandPlugin
                 Kind = ResultKind.SystemCommand,
                 Score = 1000,
                 CopyText = ip,
+                Badge = "system",
                 Execute = () => CalculatorPlugin.CopyToClipboard(ip)
             });
         }

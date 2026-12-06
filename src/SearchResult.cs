@@ -20,4 +20,5 @@ internal sealed class SearchResult
     public Bitmap? Icon { get; init; }
     public double Score { get; init; }
     public string? IconPath { get; init; }
+    public string? Badge { get; init; }
 }

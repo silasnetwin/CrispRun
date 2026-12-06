@@ -40,6 +40,7 @@ internal static class CalculatorPlugin
                 Kind = ResultKind.Calculator,
                 CopyText = text,
                 Score = 1000,
+                Badge = "calc",
                 Execute = () => CopyToClipboard(text)
             };
         }

@@ -111,6 +111,7 @@ internal static class ConverterPlugin
                 Kind = ResultKind.Converter,
                 CopyText = text,
                 Score = 950,
+                Badge = "convert",
                 Execute = () => CalculatorPlugin.CopyToClipboard(text)
             };
         }
@@ -139,6 +140,7 @@ internal static class ConverterPlugin
             Kind = ResultKind.Converter,
             CopyText = resultText,
             Score = 950,
+            Badge = "convert",
             Execute = () => CalculatorPlugin.CopyToClipboard(resultText)
         };
     }

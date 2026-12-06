@@ -10,9 +10,9 @@ internal static class WebSearchPlugin
         if (string.IsNullOrWhiteSpace(query)) return null;
         var q = query.Trim();
 
-        if (TryPrefix(q, settings.SearchEnginePrefix, "Google", "https://www.google.com/search?q={0}", out var r)) return r;
-        if (TryPrefix(q, settings.YouTubePrefix, "YouTube", "https://www.youtube.com/results?search_query={0}", out r)) return r;
-        if (TryPrefix(q, settings.GitHubPrefix, "GitHub", "https://github.com/search?q={0}", out r)) return r;
+        if (TryPrefix(q, settings.SearchEnginePrefix, "Google", "google", "https://www.google.com/search?q={0}", out var r)) return r;
+        if (TryPrefix(q, settings.YouTubePrefix, "YouTube", "youtube", "https://www.youtube.com/results?search_query={0}", out r)) return r;
+        if (TryPrefix(q, settings.GitHubPrefix, "GitHub", "github", "https://github.com/search?q={0}", out r)) return r;
 
         return null;
     }
@@ -24,23 +24,24 @@ internal static class WebSearchPlugin
         if (q.Contains(' ')) return null; // only for single-token prefix like "g"
 
         if (IsPrefix(q, settings.SearchEnginePrefix))
-            return Hint(q, "Google");
+            return Hint(q, "Google", "google");
         if (IsPrefix(q, settings.YouTubePrefix))
-            return Hint(q, "YouTube");
+            return Hint(q, "YouTube", "youtube");
         if (IsPrefix(q, settings.GitHubPrefix))
-            return Hint(q, "GitHub");
+            return Hint(q, "GitHub", "github");
         return null;
     }
 
     private static bool IsPrefix(string query, string prefix)
         => !string.IsNullOrWhiteSpace(prefix) && query.Equals(prefix.Trim(), StringComparison.OrdinalIgnoreCase);
 
-    private static SearchResult Hint(string prefix, string name) => new()
+    private static SearchResult Hint(string prefix, string name, string badge) => new()
     {
         Title = $"Search {name}...",
         Subtitle = $"Type a space to search {name} (e.g. {prefix} weather)",
         Kind = ResultKind.WebSearch,
-        Score = 350
+        Score = 350,
+        Badge = badge
     };
 
     public static SearchResult Fallback(string query, AppSettings settings)
@@ -52,11 +53,12 @@ internal static class WebSearchPlugin
             Subtitle = "Open Google search in your browser",
             Kind = ResultKind.WebSearch,
             Score = 10,
+            Badge = "google",
             Execute = () => OpenUrl($"https://www.google.com/search?q={WebUtility.UrlEncode(q)}")
         };
     }
 
-    private static bool TryPrefix(string query, string prefix, string name, string urlTemplate, out SearchResult? result)
+    private static bool TryPrefix(string query, string prefix, string name, string badge, string urlTemplate, out SearchResult? result)
     {
         result = null;
         if (string.IsNullOrWhiteSpace(prefix)) return false;
@@ -73,6 +75,7 @@ internal static class WebSearchPlugin
                 Subtitle = $"Open {name} in your browser",
                 Kind = ResultKind.WebSearch,
                 Score = 1000,
+                Badge = badge,
                 Execute = () => OpenUrl(string.Format(urlTemplate, WebUtility.UrlEncode(term)))
             };
             return true;

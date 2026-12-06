@@ -74,6 +74,7 @@ internal sealed class LauncherForm : Form
         };
         _resultsPanel.ResultClicked += index => { _selectedIndex = index; ExecuteSelected(); };
         _resultsPanel.ResultHover += index => { _selectedIndex = index; _resultsPanel.SelectedIndex = index; _resultsPanel.Invalidate(); };
+        _input.MouseWheel += (_, e) => { if (_resultsPanel.Visible) _resultsPanel.ScrollBy(e.Delta); };
 
         Controls.Add(_input);
         Controls.Add(_resultsPanel);
@@ -299,7 +300,8 @@ internal sealed class LauncherForm : Form
     {
         _resultsPanel.SetResults(_results, _selectedIndex);
         int rowH = _resultsPanel.RowHeight;
-        int panelH = _results.Count > 0 ? Math.Min(_results.Count, 8) * rowH + 12 : 0;
+        int visible = Math.Min(_results.Count, _resultsPanel.VisibleRows);
+        int panelH = _results.Count > 0 ? visible * rowH + 12 : 0;
         _resultsPanel.Height = panelH;
         _resultsPanel.Visible = _results.Count > 0;
         int baseH = 72;
@@ -327,6 +329,7 @@ internal sealed class LauncherForm : Form
             {
                 _selectedIndex = Math.Min(_selectedIndex + 1, _results.Count - 1);
                 _resultsPanel.SelectedIndex = _selectedIndex;
+                _resultsPanel.EnsureVisible();
                 _resultsPanel.Invalidate();
             }
             return;
@@ -340,6 +343,7 @@ internal sealed class LauncherForm : Form
             {
                 _selectedIndex = Math.Max(_selectedIndex - 1, 0);
                 _resultsPanel.SelectedIndex = _selectedIndex;
+                _resultsPanel.EnsureVisible();
                 _resultsPanel.Invalidate();
             }
             return;
