@@ -19,6 +19,8 @@ internal sealed class LauncherForm : Form
     private bool _suppressDeactivateClose;
     private bool _suppressTextEvents;
     private DateTime _shownAt = DateTime.MinValue;
+    private IntPtr _mouseHook = IntPtr.Zero;
+    private NativeMethods.LowLevelMouseProc? _mouseHookProc;
 
     private static readonly Color Bg = ColorTranslator.FromHtml("#141820");
     private static readonly Color Border = ColorTranslator.FromHtml("#2A3447");
@@ -215,6 +217,7 @@ internal sealed class LauncherForm : Form
         UpdateResultsUI();
 
         if (!Visible) Show();
+        InstallMouseHook();
         NativeMethods.ForceForeground(Handle);
         Activate();
         BringToFront();
@@ -235,9 +238,10 @@ internal sealed class LauncherForm : Form
 
     public void HideLauncher()
     {
-        if (!Visible) return;
+        if (!Visible && _mouseHook == IntPtr.Zero) return;
         _debounce.Stop();
-        Hide();
+        UninstallMouseHook();
+        if (Visible) Hide();
         _suppressTextEvents = true;
         _input.Text = string.Empty;
         _suppressTextEvents = false;
@@ -403,6 +407,47 @@ internal sealed class LauncherForm : Form
         }
     }
 
+    private void InstallMouseHook()
+    {
+        if (_mouseHook != IntPtr.Zero) return;
+        _mouseHookProc ??= MouseHookCallback;
+        _mouseHook = NativeMethods.SetWindowsHookEx(NativeMethods.WH_MOUSE_LL, _mouseHookProc, NativeMethods.GetModuleHandle(null), 0);
+    }
+
+    private void UninstallMouseHook()
+    {
+        if (_mouseHook == IntPtr.Zero) return;
+        NativeMethods.UnhookWindowsHookEx(_mouseHook);
+        _mouseHook = IntPtr.Zero;
+    }
+
+    private IntPtr MouseHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        if (nCode >= 0 && Visible)
+        {
+            int msg = (int)wParam;
+            if (msg == NativeMethods.WM_LBUTTONDOWN || msg == NativeMethods.WM_RBUTTONDOWN ||
+                msg == NativeMethods.WM_MBUTTONDOWN || msg == NativeMethods.WM_XBUTTONDOWN)
+            {
+                // Ignore clicks in the first 100ms after opening
+                if ((DateTime.UtcNow - _shownAt).TotalMilliseconds >= 100 && !ShouldIgnoreDeactivate())
+                {
+                    int x = System.Runtime.InteropServices.Marshal.ReadInt32(lParam, 0);
+                    int y = System.Runtime.InteropServices.Marshal.ReadInt32(lParam, 4);
+                    var p = new Point(x, y);
+                    if (!Bounds.Contains(p))
+                    {
+                        BeginInvoke(() =>
+                        {
+                            if (Visible && !ShouldIgnoreDeactivate()) HideLauncher();
+                        });
+                    }
+                }
+            }
+        }
+        return NativeMethods.CallNextHookEx(_mouseHook, nCode, wParam, lParam);
+    }
+
     private bool ShouldIgnoreDeactivate()
     {
         if (_suppressDeactivateClose) return true;
@@ -461,6 +506,7 @@ internal sealed class LauncherForm : Form
             HideLauncher();
             return;
         }
+        UninstallMouseHook();
         base.OnFormClosing(e);
     }
 

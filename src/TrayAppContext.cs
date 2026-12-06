@@ -70,14 +70,29 @@ internal sealed class TrayAppContext : ApplicationContext
 
     private ContextMenuStrip BuildMenu()
     {
-        var menu = new ContextMenuStrip();
-        menu.Renderer = new DarkMenuRenderer();
+        var menu = new ContextMenuStrip
+        {
+            Renderer = new DarkMenuRenderer(),
+            ShowImageMargin = false,
+            ShowCheckMargin = false,
+            BackColor = Color.FromArgb(22, 27, 36),
+            ForeColor = Color.FromArgb(235, 240, 245),
+            Padding = new Padding(4, 6, 4, 6)
+        };
 
-        var open = new ToolStripMenuItem("CrispRun öffnen", null, (_, _) => ShowLauncher());
-        open.Font = new Font(open.Font, FontStyle.Bold);
-        var reload = new ToolStripMenuItem("Index neu laden", null, (_, _) => ReloadIndex());
-        var settings = new ToolStripMenuItem("Einstellungen...", null, (_, _) => OpenSettings());
-        var exit = new ToolStripMenuItem("Beenden", null, (_, _) => ExitApp());
+        ToolStripMenuItem Item(string text, Action action, bool bold = false)
+        {
+            var item = new ToolStripMenuItem(text, null, (_, _) => action());
+            item.Font = new Font("Segoe UI", 9.5f, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Point);
+            item.Padding = new Padding(10, 6, 10, 6);
+            item.ForeColor = Color.FromArgb(235, 240, 245);
+            return item;
+        }
+
+        var open = Item("CrispRun öffnen", ShowLauncher, bold: true);
+        var reload = Item("Index neu laden", ReloadIndex);
+        var settings = Item("Einstellungen...", OpenSettings);
+        var exit = Item("Beenden", ExitApp);
 
         menu.Items.Add(open);
         menu.Items.Add(new ToolStripSeparator());
@@ -85,6 +100,16 @@ internal sealed class TrayAppContext : ApplicationContext
         menu.Items.Add(settings);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(exit);
+
+        menu.Opened += (_, _) =>
+        {
+            try
+            {
+                NativeMethods.ApplyDarkRoundCorners(menu.Handle);
+            }
+            catch { }
+        };
+
         return menu;
     }
 
@@ -225,23 +250,56 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
 {
     public DarkMenuRenderer() : base(new DarkMenuColors()) { }
 
+    protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+    {
+        using var pen = new Pen(Color.FromArgb(42, 52, 71), 1);
+        var r = new Rectangle(0, 0, e.AffectedBounds.Width - 1, e.AffectedBounds.Height - 1);
+        e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        e.Graphics.DrawRectangle(pen, r);
+    }
+
+    protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+    {
+        if (e.Item.Selected && e.Item.Enabled)
+        {
+            var rect = new Rectangle(4, 2, e.Item.Width - 8, e.Item.Height - 4);
+            using var brush = new SolidBrush(Color.FromArgb(45, 55, 72));
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using var path = new System.Drawing.Drawing2D.GraphicsPath();
+            int d = 8;
+            path.AddArc(rect.X, rect.Y, d, d, 180, 90);
+            path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90);
+            path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
+            path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            e.Graphics.FillPath(brush, path);
+        }
+    }
+
+    protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+    {
+        int y = e.Item.Height / 2;
+        using var pen = new Pen(Color.FromArgb(42, 52, 71), 1);
+        e.Graphics.DrawLine(pen, 10, y, e.Item.Width - 10, y);
+    }
+
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
-        e.TextColor = Color.FromArgb(230, 235, 242);
+        e.TextColor = Color.FromArgb(235, 240, 245);
         base.OnRenderItemText(e);
     }
 }
 
 internal sealed class DarkMenuColors : ProfessionalColorTable
 {
-    private static readonly Color Bg = Color.FromArgb(30, 36, 48);
+    private static readonly Color Bg = Color.FromArgb(22, 27, 36);
     private static readonly Color Sel = Color.FromArgb(45, 55, 72);
-    private static readonly Color Border = Color.FromArgb(50, 60, 78);
+    private static readonly Color Border = Color.FromArgb(42, 52, 71);
 
     public override Color MenuItemSelected => Sel;
     public override Color MenuItemSelectedGradientBegin => Sel;
     public override Color MenuItemSelectedGradientEnd => Sel;
-    public override Color MenuItemBorder => Border;
+    public override Color MenuItemBorder => Color.Transparent;
     public override Color MenuBorder => Border;
     public override Color ToolStripDropDownBackground => Bg;
     public override Color ImageMarginGradientBegin => Bg;
