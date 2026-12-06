@@ -71,8 +71,6 @@ internal sealed class TrayAppContext : ApplicationContext
     private ContextMenuStrip BuildMenu()
     {
         return TrayMenu.Create(
-            new TrayHeaderItem("CrispRun", "v1.0"),
-            TrayMenu.Separator(),
             new TrayMenuItem("CrispRun öffnen", ShowLauncher, shortcutHint: TrayMenu.FormatShortcut(_settings.Hotkey)),
             new TrayMenuItem("Index neu laden", ReloadIndex),
             TrayMenu.Separator(),
