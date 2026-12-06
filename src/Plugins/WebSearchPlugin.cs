@@ -17,6 +17,32 @@ internal static class WebSearchPlugin
         return null;
     }
 
+    public static SearchResult? TryPrefixHint(string query, AppSettings settings)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return null;
+        var q = query.Trim();
+        if (q.Contains(' ')) return null; // only for single-token prefix like "g"
+
+        if (IsPrefix(q, settings.SearchEnginePrefix))
+            return Hint(q, "Google");
+        if (IsPrefix(q, settings.YouTubePrefix))
+            return Hint(q, "YouTube");
+        if (IsPrefix(q, settings.GitHubPrefix))
+            return Hint(q, "GitHub");
+        return null;
+    }
+
+    private static bool IsPrefix(string query, string prefix)
+        => !string.IsNullOrWhiteSpace(prefix) && query.Equals(prefix.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private static SearchResult Hint(string prefix, string name) => new()
+    {
+        Title = $"Search {name}...",
+        Subtitle = $"Type a space to search {name} (e.g. {prefix} weather)",
+        Kind = ResultKind.WebSearch,
+        Score = 350
+    };
+
     public static SearchResult Fallback(string query, AppSettings settings)
     {
         var q = query.Trim();
@@ -35,18 +61,8 @@ internal static class WebSearchPlugin
         result = null;
         if (string.IsNullOrWhiteSpace(prefix)) return false;
         var p = prefix.Trim();
-        if (query.Equals(p, StringComparison.OrdinalIgnoreCase))
-        {
-            result = new SearchResult
-            {
-                Title = $"Search {name}...",
-                Subtitle = $"Type: {p} <search term>",
-                Kind = ResultKind.WebSearch,
-                Score = 900
-            };
-            return true;
-        }
 
+        // Exclusive only when there is a space after the prefix (e.g. "g weather")
         if (query.StartsWith(p + " ", StringComparison.OrdinalIgnoreCase))
         {
             var term = query[(p.Length + 1)..].Trim();
@@ -56,7 +72,7 @@ internal static class WebSearchPlugin
                 Title = $"Search {name} for \"{term}\"",
                 Subtitle = $"Open {name} in your browser",
                 Kind = ResultKind.WebSearch,
-                Score = 900,
+                Score = 1000,
                 Execute = () => OpenUrl(string.Format(urlTemplate, WebUtility.UrlEncode(term)))
             };
             return true;

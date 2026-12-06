@@ -23,7 +23,7 @@ internal sealed class SearchEngine
         if (string.IsNullOrWhiteSpace(query)) return results;
         var q = query.Trim();
 
-        // 1. Web prefix search (explicit)
+        // 1. Web prefix search (explicit only when prefix + space + term)
         var web = WebSearchPlugin.TryMatch(q, _settings);
         if (web != null)
         {
@@ -47,20 +47,15 @@ internal sealed class SearchEngine
         var appResults = SearchApps(q);
         results.AddRange(appResults);
 
-        // 6. Fallback web search if nothing strong
-        if (results.Count == 0 || (!results.Any(r => r.Kind == ResultKind.App || r.Kind == ResultKind.Calculator || r.Kind == ResultKind.Converter || r.Kind == ResultKind.SystemCommand)))
+        // 6. Prefix hint (e.g. "g" -> show "Search Google..." below local matches)
+        var prefixHint = WebSearchPlugin.TryPrefixHint(q, _settings);
+        if (prefixHint != null)
+            results.Add(prefixHint);
+
+        // 7. Fallback web search when no strong direct answer
+        if (calc == null && conv == null && prefixHint == null)
         {
-            // no local match
-        }
-        // Always offer web fallback at the end when there is a query
-        if (calc == null && conv == null && web == null)
-        {
-            // Add fallback if no direct answer plugins matched
-            bool hasGoodLocal = results.Any(r => r.Kind == ResultKind.App && r.Score > 700);
-            if (!hasGoodLocal)
-                results.Add(WebSearchPlugin.Fallback(q, _settings));
-            else
-                results.Add(WebSearchPlugin.Fallback(q, _settings)); // still useful at bottom
+            results.Add(WebSearchPlugin.Fallback(q, _settings));
         }
 
         // Sort by score desc, stable-ish by title
@@ -105,33 +100,87 @@ internal sealed class SearchEngine
     internal static int FuzzyScore(string query, string target)
     {
         if (string.IsNullOrEmpty(query) || string.IsNullOrEmpty(target)) return 0;
-        if (target == query) return 400;
-        if (target.StartsWith(query, StringComparison.Ordinal)) return 300 + (query.Length * 2);
-        if (target.Contains(query, StringComparison.Ordinal)) return 220 + (query.Length * 2);
+        if (target == query) return 500;
+        if (target.StartsWith(query, StringComparison.Ordinal)) return 400 + (query.Length * 3);
 
-        // acronym / subsequence match
+        // Word-boundary prefix (e.g. "ch" matches "Google Chrome" at "Chrome")
+        int wordPrefix = WordPrefixScore(query, target);
+        if (wordPrefix > 0) return 320 + wordPrefix;
+
+        // Contiguous substring: strong only at word boundary, weak in middle
+        int idx = target.IndexOf(query, StringComparison.Ordinal);
+        if (idx >= 0)
+        {
+            bool boundary = idx == 0 || IsWordBoundary(target[idx - 1]);
+            if (boundary) return 260 + (query.Length * 2);
+            // mid-word substring (e.g. "gg" inside "debuggable") - keep low
+            return 120 + query.Length;
+        }
+
+        // Acronym / subsequence match (e.g. "gg" -> Git GUI, "vsc" -> Visual Studio Code)
         int qi = 0;
         int lastMatch = -2;
         int consecutive = 0;
         int score = 0;
+        int wordBoundaryHits = 0;
         for (int ti = 0; ti < target.Length && qi < query.Length; ti++)
         {
             if (target[ti] == query[qi])
             {
                 score += 10;
-                if (ti == lastMatch + 1) { consecutive++; score += 8 + consecutive * 2; }
-                else consecutive = 0;
-                // word boundary bonus
-                if (ti == 0 || target[ti - 1] == ' ' || target[ti - 1] == '-' || target[ti - 1] == '_' || target[ti - 1] == '.')
-                    score += 12;
+                if (ti == lastMatch + 1)
+                {
+                    consecutive++;
+                    score += 8 + consecutive * 2;
+                }
+                else
+                {
+                    consecutive = 0;
+                }
+
+                if (IsWordStart(target, ti))
+                {
+                    score += 20;
+                    wordBoundaryHits++;
+                }
+
                 lastMatch = ti;
                 qi++;
             }
         }
 
         if (qi != query.Length) return 0; // not all chars matched
-        // prefer tighter matches
-        score -= Math.Max(0, target.Length - query.Length);
+
+        // Prefer acronym-like matches (all matched chars at word starts)
+        if (wordBoundaryHits == query.Length)
+            score += 180;
+
+        // Prefer tighter matches
+        score -= Math.Max(0, (target.Length - query.Length) / 2);
         return score;
     }
+
+    private static int WordPrefixScore(string query, string target)
+    {
+        // Match query at start of any word in target
+        for (int i = 0; i < target.Length; i++)
+        {
+            if (!IsWordStart(target, i)) continue;
+            if (i + query.Length <= target.Length && string.Compare(target, i, query, 0, query.Length, StringComparison.Ordinal) == 0)
+            {
+                // earlier word = better
+                return (query.Length * 3) - Math.Min(i, 20);
+            }
+        }
+        return 0;
+    }
+
+    private static bool IsWordStart(string text, int index)
+    {
+        if (index == 0) return true;
+        return IsWordBoundary(text[index - 1]);
+    }
+
+    private static bool IsWordBoundary(char c)
+        => c == ' ' || c == '-' || c == '_' || c == '.' || c == '(' || c == ')' || c == '[' || c == ']';
 }

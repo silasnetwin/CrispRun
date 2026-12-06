@@ -18,6 +18,7 @@ internal sealed class LauncherForm : Form
     private bool _allowClose;
     private bool _suppressDeactivateClose;
     private bool _suppressTextEvents;
+    private DateTime _shownAt = DateTime.MinValue;
 
     private static readonly Color Bg = ColorTranslator.FromHtml("#141820");
     private static readonly Color Border = ColorTranslator.FromHtml("#2A3447");
@@ -90,7 +91,7 @@ internal sealed class LauncherForm : Form
 
         Deactivate += (_, _) =>
         {
-            if (_suppressDeactivateClose) return;
+            if (ShouldIgnoreDeactivate()) return;
             if (Visible) HideLauncher();
         };
 
@@ -203,6 +204,7 @@ internal sealed class LauncherForm : Form
 
     public void ShowLauncher()
     {
+        _shownAt = DateTime.UtcNow;
         PositionOnActiveMonitor();
         _suppressTextEvents = true;
         _input.Text = string.Empty;
@@ -210,13 +212,24 @@ internal sealed class LauncherForm : Form
         _results = new List<SearchResult>();
         _selectedIndex = 0;
         UpdateResultsUI();
-        Show();
-        // Force activation reliably
+
+        if (!Visible) Show();
         NativeMethods.ForceForeground(Handle);
         Activate();
+        BringToFront();
         _input.Focus();
         _input.Select();
+        ActiveControl = _input;
         Invalidate();
+
+        BeginInvoke(() =>
+        {
+            if (IsDisposed || !Visible) return;
+            NativeMethods.ForceForeground(Handle);
+            Activate();
+            _input.Focus();
+            _input.Select();
+        });
     }
 
     public void HideLauncher()
@@ -386,6 +399,13 @@ internal sealed class LauncherForm : Form
         }
     }
 
+    private bool ShouldIgnoreDeactivate()
+    {
+        if (_suppressDeactivateClose) return true;
+        if ((DateTime.UtcNow - _shownAt).TotalMilliseconds < 120) return true;
+        return false;
+    }
+
     private void ExecuteSelected()
     {
         if (_results.Count == 0) return;
@@ -470,6 +490,9 @@ internal sealed class LauncherForm : Form
     {
         const int WM_SYSCOMMAND = 0x0112;
         const int SC_KEYMENU = 0xF100;
+        const int WM_ACTIVATE = 0x0006;
+        const int WA_INACTIVE = 0;
+
         if (m.Msg == WM_SYSCOMMAND)
         {
             int cmd = (m.WParam.ToInt32() & 0xFFF0);
@@ -480,7 +503,17 @@ internal sealed class LauncherForm : Form
                 return;
             }
         }
+
         base.WndProc(ref m);
+
+        if (m.Msg == WM_ACTIVATE)
+        {
+            int wa = m.WParam.ToInt32() & 0xFFFF;
+            if (wa == WA_INACTIVE && Visible && !ShouldIgnoreDeactivate())
+            {
+                HideLauncher();
+            }
+        }
     }
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)

@@ -99,6 +99,8 @@ internal sealed class AppIndex
         var s = name.Trim().ToLowerInvariant();
         s = s.Replace(".exe", "", StringComparison.Ordinal);
         s = s.Replace(".lnk", "", StringComparison.Ordinal);
+        // remove trailing duplicate markers like " (2)", " (3)"
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\s*\(\d+\)$", "");
         // collapse whitespace
         s = string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         return s;

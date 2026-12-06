@@ -37,7 +37,7 @@ internal sealed class TrayAppContext : ApplicationContext
             Visible = true,
             ContextMenuStrip = BuildMenu()
         };
-        _tray.DoubleClick += (_, _) => ShowLauncher();
+        _tray.DoubleClick += (_, _) => ToggleLauncher();
 
         // Poll the named event to show window from second instance
         _eventPoll = new System.Threading.Timer(_ =>
@@ -53,7 +53,7 @@ internal sealed class TrayAppContext : ApplicationContext
         }, null, 200, 200);
 
         // Hook WndProc for hotkey via a message filter
-        Application.AddMessageFilter(new HotkeyMessageFilter(_launcher.Handle, () => ShowLauncher()));
+        Application.AddMessageFilter(new HotkeyMessageFilter(_launcher.Handle, () => ToggleLauncher()));
 
         // Build index in background
         _ = Task.Run(() =>
@@ -105,6 +105,16 @@ internal sealed class TrayAppContext : ApplicationContext
         {
             if (_launcher.IsDisposed) return;
             _launcher.ShowLauncher();
+        }
+        catch (Exception ex) { Program.Log(ex); }
+    }
+
+    private void ToggleLauncher()
+    {
+        try
+        {
+            if (_launcher.IsDisposed) return;
+            _launcher.ToggleVisibility();
         }
         catch (Exception ex) { Program.Log(ex); }
     }
