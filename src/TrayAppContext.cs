@@ -70,14 +70,20 @@ internal sealed class TrayAppContext : ApplicationContext
 
     private ContextMenuStrip BuildMenu()
     {
-        return TrayMenu.Create(
-            new TrayMenuItem("CrispRun öffnen", ShowLauncher, shortcutHint: TrayMenu.FormatShortcut(_settings.Hotkey)),
-            new TrayMenuItem("Index neu laden", ReloadIndex),
-            TrayMenu.Separator(),
-            new TrayMenuItem("Einstellungen...", OpenSettings),
-            TrayMenu.Separator(),
-            new TrayMenuItem("Beenden", ExitApp)
-        );
+        var menu = new ContextMenuStrip
+        {
+            ShowImageMargin = false,
+            RenderMode = ToolStripRenderMode.System
+        };
+
+        menu.Items.Add(new ToolStripMenuItem("CrispRun öffnen", null, (_, _) => ShowLauncher()));
+        menu.Items.Add(new ToolStripMenuItem("Index neu laden", null, (_, _) => ReloadIndex()));
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(new ToolStripMenuItem("Einstellungen...", null, (_, _) => OpenSettings()));
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(new ToolStripMenuItem("Beenden", null, (_, _) => ExitApp()));
+
+        return menu;
     }
 
     private static Icon LoadTrayIcon()
