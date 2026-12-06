@@ -213,56 +213,50 @@ internal sealed class ResultsPanel : Control
 
     private static void DrawGoogle(Graphics g, Rectangle r)
     {
-        DrawBadgeBg(g, r, Color.FromArgb(245, 247, 250));
-        // Simplified multicolor G
-        float cx = r.Left + r.Width / 2f;
-        float cy = r.Top + r.Height / 2f;
-        float rad = r.Width * 0.30f;
-        float stroke = 2.4f;
-        using (var penRed = new Pen(Color.FromArgb(234, 67, 53), stroke)) g.DrawArc(penRed, cx - rad, cy - rad, rad * 2, rad * 2, -45, -90);
-        using (var penYellow = new Pen(Color.FromArgb(251, 188, 5), stroke)) g.DrawArc(penYellow, cx - rad, cy - rad, rad * 2, rad * 2, 135, 70);
-        using (var penGreen = new Pen(Color.FromArgb(52, 168, 83), stroke)) g.DrawArc(penGreen, cx - rad, cy - rad, rad * 2, rad * 2, 45, 90);
-        using (var penBlue = new Pen(Color.FromArgb(66, 133, 244), stroke)) g.DrawArc(penBlue, cx - rad, cy - rad, rad * 2, rad * 2, -45, 90);
-        using (var penBlue2 = new Pen(Color.FromArgb(66, 133, 244), stroke))
-        {
-            g.DrawLine(penBlue2, cx, cy, cx + rad + 0.5f, cy);
-        }
+        var container = InflateToContainer(r);
+        DrawBadgeBg(g, container, Color.FromArgb(248, 249, 251), 6);
+        DrawBrandBitmap(g, BrandIcons.Google, container, padding: 4);
     }
 
     private static void DrawYouTube(Graphics g, Rectangle r)
     {
-        DrawBadgeBg(g, r, Color.FromArgb(255, 0, 0));
-        // play triangle
-        float cx = r.Left + r.Width / 2f + 1;
-        float cy = r.Top + r.Height / 2f;
-        var pts = new PointF[]
-        {
-            new(cx - 4, cy - 5),
-            new(cx - 4, cy + 5),
-            new(cx + 6, cy)
-        };
-        using var wb = new SolidBrush(Color.White);
-        g.FillPolygon(wb, pts);
+        var container = InflateToContainer(r);
+        // No extra colored box behind: draw the logo directly (it already has the red shape)
+        DrawBrandBitmap(g, BrandIcons.YouTube, container, padding: 2);
     }
 
     private static void DrawGitHub(Graphics g, Rectangle r)
     {
-        DrawBadgeBg(g, r, Color.FromArgb(36, 41, 47));
-        // simple octocat mark: circle head + ears + body
-        using var wb = new SolidBrush(Color.White);
-        using var wp = new Pen(Color.White, 1.4f);
-        float cx = r.Left + r.Width / 2f;
-        float cy = r.Top + r.Height / 2f + 1;
-        g.FillEllipse(wb, cx - 5.5f, cy - 6f, 11f, 9f);
-        // ears
-        g.FillEllipse(wb, cx - 6.5f, cy - 8.5f, 3.5f, 3.5f);
-        g.FillEllipse(wb, cx + 3f, cy - 8.5f, 3.5f, 3.5f);
-        // body
-        g.FillRoundedRect(wb, new RectangleF(cx - 4.5f, cy + 1.5f, 9f, 6.5f), 2f);
-        // eyes
-        using var db = new SolidBrush(Color.FromArgb(36, 41, 47));
-        g.FillEllipse(db, cx - 2.8f, cy - 2.8f, 1.8f, 2.2f);
-        g.FillEllipse(db, cx + 1.0f, cy - 2.8f, 1.8f, 2.2f);
+        var container = InflateToContainer(r);
+        DrawBadgeBg(g, container, Color.FromArgb(36, 41, 47), 6);
+        DrawBrandBitmap(g, BrandIcons.GitHub, container, padding: 4);
+    }
+
+    private static Rectangle InflateToContainer(Rectangle r)
+    {
+        // 28x28 container centered on the 24x24 icon slot
+        int size = 28;
+        return new Rectangle(r.Left + (r.Width - size) / 2, r.Top + (r.Height - size) / 2, size, size);
+    }
+
+    private static void DrawBrandBitmap(Graphics g, Bitmap? bmp, Rectangle container, int padding)
+    {
+        if (bmp == null)
+        {
+            // fallback: empty rounded box
+            DrawBadgeBg(g, container, Color.FromArgb(50, 60, 75), 6);
+            return;
+        }
+
+        var dest = new Rectangle(container.X + padding, container.Y + padding,
+            container.Width - padding * 2, container.Height - padding * 2);
+        var state = g.Save();
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.CompositingQuality = CompositingQuality.HighQuality;
+        g.DrawImage(bmp, dest);
+        g.Restore(state);
     }
 
     private static void DrawCalc(Graphics g, Rectangle r)
