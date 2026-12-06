@@ -13,6 +13,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly EventWaitHandle _showEvent;
     private readonly SynchronizationContext? _sync;
     private readonly System.Threading.Timer _eventPoll;
+    private readonly Form _menuOwner;
 
     public TrayAppContext(AppSettings settings, EventWaitHandle showEvent)
     {
@@ -30,12 +31,26 @@ internal sealed class TrayAppContext : ApplicationContext
         _hotkey = new HotkeyManager(_launcher.Handle, 1);
         ApplyHotkey();
 
+        _menuOwner = new Form
+        {
+            ShowInTaskbar = false,
+            FormBorderStyle = FormBorderStyle.None,
+            StartPosition = FormStartPosition.Manual,
+            Location = new Point(-32000, -32000),
+            Size = new Size(1, 1)
+        };
+        _ = _menuOwner.Handle; // force handle
+
         _tray = new NotifyIcon
         {
             Text = "CrispRun",
             Icon = LoadTrayIcon(),
-            Visible = true,
-            ContextMenuStrip = BuildMenu()
+            Visible = true
+        };
+        _tray.MouseUp += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right)
+                ShowNativeMenu();
         };
         _tray.DoubleClick += (_, _) => ToggleLauncher();
 
@@ -68,22 +83,30 @@ internal sealed class TrayAppContext : ApplicationContext
         // Prewarm: keep form ready but hidden
     }
 
-    private ContextMenuStrip BuildMenu()
+    private void ShowNativeMenu()
     {
-        var menu = new ContextMenuStrip
+        const uint CMD_OPEN = 1;
+        const uint CMD_RELOAD = 2;
+        const uint CMD_SETTINGS = 3;
+        const uint CMD_EXIT = 4;
+
+        string hotkey = string.IsNullOrWhiteSpace(_settings.Hotkey) ? string.Empty : $"\t{_settings.Hotkey}";
+        var selected = NativeTrayMenu.Show(_menuOwner.Handle,
+            new NativeTrayMenu.MenuItem(CMD_OPEN, $"CrispRun öffnen{hotkey}"),
+            new NativeTrayMenu.MenuItem(CMD_RELOAD, "Index neu laden"),
+            new NativeTrayMenu.MenuItem(0, string.Empty, Separator: true),
+            new NativeTrayMenu.MenuItem(CMD_SETTINGS, "Einstellungen..."),
+            new NativeTrayMenu.MenuItem(0, string.Empty, Separator: true),
+            new NativeTrayMenu.MenuItem(CMD_EXIT, "Beenden")
+        );
+
+        switch (selected)
         {
-            ShowImageMargin = false,
-            RenderMode = ToolStripRenderMode.System
-        };
-
-        menu.Items.Add(new ToolStripMenuItem("CrispRun öffnen", null, (_, _) => ShowLauncher()));
-        menu.Items.Add(new ToolStripMenuItem("Index neu laden", null, (_, _) => ReloadIndex()));
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(new ToolStripMenuItem("Einstellungen...", null, (_, _) => OpenSettings()));
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(new ToolStripMenuItem("Beenden", null, (_, _) => ExitApp()));
-
-        return menu;
+            case CMD_OPEN: ShowLauncher(); break;
+            case CMD_RELOAD: ReloadIndex(); break;
+            case CMD_SETTINGS: OpenSettings(); break;
+            case CMD_EXIT: ExitApp(); break;
+        }
     }
 
     private static Icon LoadTrayIcon()
@@ -148,9 +171,6 @@ internal sealed class TrayAppContext : ApplicationContext
     {
         ApplyHotkey();
         ApplyAutostart(_settings.Autostart);
-        var oldMenu = _tray.ContextMenuStrip;
-        _tray.ContextMenuStrip = BuildMenu();
-        oldMenu?.Dispose();
     }
 
     private void ApplyHotkey()
@@ -193,6 +213,7 @@ internal sealed class TrayAppContext : ApplicationContext
         _launcher.AllowClose();
         _launcher.Close();
         _tray.Dispose();
+        _menuOwner.Dispose();
         Application.Exit();
     }
 
@@ -204,6 +225,7 @@ internal sealed class TrayAppContext : ApplicationContext
             _tray.Dispose();
             _hotkey.Dispose();
             _eventPoll.Dispose();
+            _menuOwner.Dispose();
         }
         base.Dispose(disposing);
     }
