@@ -19,6 +19,8 @@ internal sealed class LauncherForm : Form
     private bool _allowClose;
     private bool _suppressDeactivateClose;
     private bool _suppressTextEvents;
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool DisposeOnHide { get; set; } = true;
     private DateTime _shownAt = DateTime.MinValue;
     private IntPtr _mouseHook = IntPtr.Zero;
     private NativeMethods.LowLevelMouseProc? _mouseHookProc;
@@ -280,26 +282,31 @@ internal sealed class LauncherForm : Form
 
     public void HideLauncher()
     {
-        if (!Visible && _mouseHook == IntPtr.Zero) return;
+        if (!Visible && _mouseHook == IntPtr.Zero && !DisposeOnHide) return;
         _searchDebounce.Stop();
         UninstallMouseHook();
-        if (Visible) Hide();
         _suppressTextEvents = true;
         _input.Text = string.Empty;
         _suppressTextEvents = false;
         _results.Clear();
         IconCache.Clear();
         UpdateResultsUI();
+        if (DisposeOnHide)
+        {
+            AllowClose();
+            try { if (!IsDisposed) Close(); } catch { }
+            return;
+        }
+        if (Visible) Hide();
         ScheduleMemoryTrim();
     }
 
-    private void ScheduleMemoryTrim()
+    internal static void ScheduleMemoryTrimStatic()
     {
-        _ = Task.Delay(250).ContinueWith(_ =>
+        _ = Task.Delay(150).ContinueWith(_ =>
         {
             try
             {
-                if (IsDisposed || Visible) return;
                 GC.Collect(2, GCCollectionMode.Aggressive, true, true);
                 GC.WaitForPendingFinalizers();
                 GC.Collect(2, GCCollectionMode.Aggressive, true, true);
@@ -307,6 +314,11 @@ internal sealed class LauncherForm : Form
             }
             catch { }
         }, TaskScheduler.Default);
+    }
+
+    private void ScheduleMemoryTrim()
+    {
+        ScheduleMemoryTrimStatic();
     }
 
     private void PositionOnActiveMonitor()
@@ -532,7 +544,8 @@ internal sealed class LauncherForm : Form
             return;
         }
 
-        LaunchSound.Play();
+        if (_settings.PlayLaunchSound)
+            LaunchSound.Play();
         HideLauncher();
         try
         {

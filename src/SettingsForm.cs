@@ -24,6 +24,8 @@ internal sealed class SettingsForm : Form
     private readonly RoundedField _hotkeyField;
     private readonly ThemedButton _hotkeyResetBtn;
     private readonly ToggleSwitch _autostartToggle;
+    private readonly ToggleSwitch _soundToggle;
+    private readonly ThemedButton _soundTestBtn;
     private readonly RoundedField _googleField;
     private readonly RoundedField _ytField;
     private readonly RoundedField _ghField;
@@ -55,7 +57,7 @@ internal sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         ShowInTaskbar = false;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(500, 540);
+        ClientSize = new Size(500, 578);
         Font = new Font("Segoe UI", 9.5f, FontStyle.Regular, GraphicsUnit.Point);
         KeyPreview = true;
         DoubleBuffered = true;
@@ -134,17 +136,30 @@ internal sealed class SettingsForm : Form
 
         var autostartLabel = MakeLabel("Mit Windows starten (Autostart)", 74, 143);
 
+        _soundToggle = new ToggleSwitch { Location = new Point(24, 170) };
+        _soundToggle.IsOn = settings.PlayLaunchSound;
+
+        var soundLabel = MakeLabel("Sound beim Starten von Apps abspielen", 74, 173);
+
+        _soundTestBtn = new ThemedButton("Testen")
+        {
+            Location = new Point(390, 168),
+            Size = new Size(82, 32),
+            Font = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point)
+        };
+        _soundTestBtn.Click += (_, _) => LaunchSound.Play();
+
         // ---- Web search ---------------------------------------------------
-        var webSection = new SectionHeader("WEB-SUCHE") { Location = new Point(24, 182), Width = 452 };
+        var webSection = new SectionHeader("WEB-SUCHE") { Location = new Point(24, 220), Width = 452 };
 
-        var googleLabel = MakeLabel("Google-Präfix", 24, 210);
-        _googleField = new RoundedField(settings.SearchEnginePrefix) { Location = new Point(140, 204), Size = new Size(332, 32) };
+        var googleLabel = MakeLabel("Google-Präfix", 24, 248);
+        _googleField = new RoundedField(settings.SearchEnginePrefix) { Location = new Point(140, 242), Size = new Size(332, 32) };
 
-        var ytLabel = MakeLabel("YouTube-Präfix", 24, 250);
-        _ytField = new RoundedField(settings.YouTubePrefix) { Location = new Point(140, 244), Size = new Size(332, 32) };
+        var ytLabel = MakeLabel("YouTube-Präfix", 24, 288);
+        _ytField = new RoundedField(settings.YouTubePrefix) { Location = new Point(140, 282), Size = new Size(332, 32) };
 
-        var ghLabel = MakeLabel("GitHub-Präfix", 24, 290);
-        _ghField = new RoundedField(settings.GitHubPrefix) { Location = new Point(140, 284), Size = new Size(332, 32) };
+        var ghLabel = MakeLabel("GitHub-Präfix", 24, 328);
+        _ghField = new RoundedField(settings.GitHubPrefix) { Location = new Point(140, 322), Size = new Size(332, 32) };
 
         // ---- Marketplace plugins ------------------------------------------
         int pluginCount = _marketplace?.Count ?? 0;
@@ -152,29 +167,29 @@ internal sealed class SettingsForm : Form
         {
             Text = MarketplaceStatusText(pluginCount),
             AutoSize = true,
-            Location = new Point(24, 326),
+            Location = new Point(24, 364),
             BackColor = Color.Transparent,
             Tag = "muted"
         };
 
         _marketplaceManageLink = new LinkButton("Im CrispLauncher verwalten")
         {
-            Location = new Point(24, 327),
+            Location = new Point(24, 365),
             Size = new Size(170, 18)
         };
+        _marketplaceManageLink.Click += (_, _) => MarketplacePluginService.OpenInCrispLauncher();
         void LayoutMarketplaceLink() =>
             _marketplaceManageLink.Location = new Point(_marketplaceStatus.Right + 10, _marketplaceStatus.Top + 1);
         _marketplaceStatus.SizeChanged += (_, _) => LayoutMarketplaceLink();
         LayoutMarketplaceLink();
-        _marketplaceManageLink.Click += (_, _) => MarketplacePluginService.OpenInCrispLauncher();
 
         // ---- Appearance ---------------------------------------------------
-        var appearanceSection = new SectionHeader("DARSTELLUNG") { Location = new Point(24, 372), Width = 452 };
+        var appearanceSection = new SectionHeader("DARSTELLUNG") { Location = new Point(24, 410), Width = 452 };
 
-        var themeLabel = MakeLabel("Design", 24, 402);
+        var themeLabel = MakeLabel("Design", 24, 440);
         _themeSegments = new SegmentedControl(["Dunkel", "Hell", "System"])
         {
-            Location = new Point(140, 396),
+            Location = new Point(140, 434),
             Size = new Size(332, 30)
         };
         _themeSegments.SelectedIndex = ThemeModeToIndex(ParseThemeMode(settings.ThemeMode));
@@ -187,7 +202,7 @@ internal sealed class SettingsForm : Form
             Name = "UpdateStatusLabel",
             Text = "",
             AutoSize = true,
-            Location = new Point(24, 438),
+            Location = new Point(24, 476),
             BackColor = Color.Transparent,
             Tag = "accent"
         };
@@ -203,28 +218,28 @@ internal sealed class SettingsForm : Form
         {
             Text = "CrispRun v" + Updater.CurrentVersion,
             AutoSize = true,
-            Location = new Point(24, 500),
+            Location = new Point(24, 538),
             BackColor = Color.Transparent,
             Tag = "muted"
         };
 
         _saveBtn = new ThemedButton("Speichern", ThemedButtonLook.Accent)
         {
-            Location = new Point(274, 454),
+            Location = new Point(274, 492),
             Size = new Size(100, 34)
         };
         _saveBtn.Click += (_, _) => SaveSettings();
 
         _cancelBtn = new ThemedButton("Abbrechen")
         {
-            Location = new Point(386, 454),
+            Location = new Point(386, 492),
             Size = new Size(90, 34)
         };
         _cancelBtn.Click += (_, _) => CancelAndClose();
 
         _updateLink = new LinkButton("Nach Updates suchen")
         {
-            Location = new Point(130, 502),
+            Location = new Point(130, 540),
             Size = new Size(138, 18)
         };
         _updateLink.Click += (_, _) =>
@@ -236,7 +251,7 @@ internal sealed class SettingsForm : Form
 
         _uninstallLink = new LinkButton("Deinstallieren")
         {
-            Location = new Point(276, 502),
+            Location = new Point(276, 540),
             Size = new Size(96, 18)
         };
         _uninstallLink.Click += (_, _) =>
@@ -253,6 +268,7 @@ internal sealed class SettingsForm : Form
 
         Controls.AddRange([_header, hotkeyLabel, _hotkeyField, _hotkeyResetBtn, hint,
             _autostartToggle, autostartLabel,
+            _soundToggle, soundLabel, _soundTestBtn,
             webSection, googleLabel, _googleField, ytLabel, _ytField, ghLabel, _ghField,
             _marketplaceStatus, _marketplaceManageLink,
             appearanceSection, themeLabel, _themeSegments,
@@ -472,6 +488,7 @@ internal sealed class SettingsForm : Form
         _settings.YouTubePrefix = SanitizePrefix(_ytField.Box.Text, "yt");
         _settings.GitHubPrefix = SanitizePrefix(_ghField.Box.Text, "gh");
         _settings.Autostart = _autostartToggle.IsOn;
+        _settings.PlayLaunchSound = _soundToggle.IsOn;
         _settings.ThemeMode = IndexToThemeMode(_themeSegments.SelectedIndex) switch
         {
             ThemeMode.Light => "Light",
@@ -1067,3 +1084,5 @@ internal sealed class SegmentedControl : Control
         return 1f - (1f - t) * (1f - t);
     }
 }
+
+
