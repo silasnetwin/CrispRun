@@ -55,7 +55,7 @@ internal sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         ShowInTaskbar = false;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(500, 548);
+        ClientSize = new Size(500, 568);
         Font = new Font("Segoe UI", 9.5f, FontStyle.Regular, GraphicsUnit.Point);
         KeyPreview = true;
         DoubleBuffered = true;
@@ -167,12 +167,12 @@ internal sealed class SettingsForm : Form
         _marketplaceManageLink.Click += (_, _) => MarketplacePluginService.OpenInCrispLauncher();
 
         // ---- Appearance ---------------------------------------------------
-        var appearanceSection = new SectionHeader("DARSTELLUNG") { Location = new Point(24, 380), Width = 452 };
+        var appearanceSection = new SectionHeader("DARSTELLUNG") { Location = new Point(24, 400), Width = 452 };
 
-        var themeLabel = MakeLabel("Design", 24, 410);
+        var themeLabel = MakeLabel("Design", 24, 430);
         _themeSegments = new SegmentedControl(["Dunkel", "Hell", "System"])
         {
-            Location = new Point(140, 404),
+            Location = new Point(140, 424),
             Size = new Size(332, 30)
         };
         _themeSegments.SelectedIndex = ThemeModeToIndex(ParseThemeMode(settings.ThemeMode));
@@ -185,7 +185,7 @@ internal sealed class SettingsForm : Form
             Name = "UpdateStatusLabel",
             Text = "",
             AutoSize = true,
-            Location = new Point(24, 446),
+            Location = new Point(24, 466),
             BackColor = Color.Transparent,
             Tag = "accent"
         };
@@ -201,28 +201,28 @@ internal sealed class SettingsForm : Form
         {
             Text = "CrispRun v" + Updater.CurrentVersion,
             AutoSize = true,
-            Location = new Point(24, 508),
+            Location = new Point(24, 528),
             BackColor = Color.Transparent,
             Tag = "muted"
         };
 
         _saveBtn = new ThemedButton("Speichern", ThemedButtonLook.Accent)
         {
-            Location = new Point(274, 462),
+            Location = new Point(274, 482),
             Size = new Size(100, 34)
         };
         _saveBtn.Click += (_, _) => SaveSettings();
 
         _cancelBtn = new ThemedButton("Abbrechen")
         {
-            Location = new Point(386, 462),
+            Location = new Point(386, 482),
             Size = new Size(90, 34)
         };
         _cancelBtn.Click += (_, _) => CancelAndClose();
 
         _updateLink = new ThemedButton("Nach Updates suchen", ThemedButtonLook.Ghost)
         {
-            Location = new Point(130, 504),
+            Location = new Point(130, 524),
             Size = new Size(138, 24),
             Font = new Font("Segoe UI", 8.75f, FontStyle.Regular, GraphicsUnit.Point)
         };
@@ -235,7 +235,7 @@ internal sealed class SettingsForm : Form
 
         _uninstallLink = new ThemedButton("Deinstallieren", ThemedButtonLook.Ghost)
         {
-            Location = new Point(276, 504),
+            Location = new Point(276, 524),
             Size = new Size(96, 24),
             Font = new Font("Segoe UI", 8.75f, FontStyle.Regular, GraphicsUnit.Point)
         };
