@@ -32,6 +32,25 @@ internal static class WebSearchPlugin
         return null;
     }
 
+    public static SearchResult? TryEmptyPrefix(string query, AppSettings settings)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return null;
+        var q = query.TrimEnd();
+        if (!q.Contains(' ')) return null;
+
+        var parts = q.Split(' ', 2, StringSplitOptions.None);
+        if (parts.Length < 2 || !string.IsNullOrWhiteSpace(parts[1])) return null;
+
+        string prefix = parts[0];
+        if (IsPrefix(prefix, settings.SearchEnginePrefix))
+            return Hint(prefix, "Google", "google");
+        if (IsPrefix(prefix, settings.YouTubePrefix))
+            return Hint(prefix, "YouTube", "youtube");
+        if (IsPrefix(prefix, settings.GitHubPrefix))
+            return Hint(prefix, "GitHub", "github");
+        return null;
+    }
+
     private static bool IsPrefix(string query, string prefix)
         => !string.IsNullOrWhiteSpace(prefix) && query.Equals(prefix.Trim(), StringComparison.OrdinalIgnoreCase);
 

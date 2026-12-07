@@ -31,6 +31,14 @@ internal sealed class SearchEngine
             return results; // explicit intent
         }
 
+        // Prefix typed but no search term yet (e.g. "g ")
+        var emptyPrefix = WebSearchPlugin.TryEmptyPrefix(q, _settings);
+        if (emptyPrefix != null)
+        {
+            results.Add(emptyPrefix);
+            return results;
+        }
+
         // 2. Calculator
         var calc = CalculatorPlugin.TryEvaluate(q);
         if (calc != null) results.Add(calc);
