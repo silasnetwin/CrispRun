@@ -8,7 +8,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly AppSettings _settings;
     private readonly AppIndex _index;
     private readonly MarketplacePluginService _marketplace;
-    private readonly LauncherForm _launcher;
+    private LauncherForm? _launcher;
     private readonly NotifyIcon _tray;
     private readonly HotkeyManager _hotkey;
     private readonly EventWaitHandle _showEvent;
@@ -17,6 +17,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly ManualResetEventSlim _stopEvent = new(false);
     private volatile bool _disposing;
     private readonly Form _menuOwner;
+    private readonly HotkeyWindow _hotkeyWindow;
 
     public TrayAppContext(AppSettings settings, EventWaitHandle showEvent)
     {
@@ -26,13 +27,8 @@ internal sealed class TrayAppContext : ApplicationContext
         _index = new AppIndex();
         _marketplace = new MarketplacePluginService();
 
-        _launcher = new LauncherForm(_settings, _index, _marketplace);
-        _launcher.SettingsApplied += OnSettingsApplied;
-
-        // Ensure handle is created
-        _ = _launcher.Handle;
-
-        _hotkey = new HotkeyManager(_launcher.Handle, 1);
+        _hotkeyWindow = new HotkeyWindow(() => ToggleLauncher());
+        _hotkey = new HotkeyManager(_hotkeyWindow.Handle, 1);
         ApplyHotkey();
 
         _menuOwner = new Form
@@ -62,23 +58,15 @@ internal sealed class TrayAppContext : ApplicationContext
         _showSignalThread = new Thread(ShowSignalLoop) { IsBackground = true, Name = "CrispRun.ShowSignal" };
         _showSignalThread.Start();
 
-        // Hook WndProc for hotkey via a message filter
-        Application.AddMessageFilter(new HotkeyMessageFilter(_launcher.Handle, () => ToggleLauncher()));
-
-        // Silent update check in the background (prompts only when a newer release exists)
-        _ = Updater.CheckAsync(_launcher, interactive: false);
-
-        // Build index in background
-        _ = Task.Run(() =>
-        {
-            try { _index.Build(); }
-            catch (Exception ex) { Program.Log(ex); }
-        });
-
         // Apply autostart setting
         ApplyAutostart(_settings.Autostart);
 
-        // Prewarm: keep form ready but hidden
+        // One-time startup trim: release JIT/startup working set without loading app data.
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(1500).ConfigureAwait(false);
+            LauncherForm.ScheduleMemoryTrimStatic();
+        });
     }
 
     private void ShowSignalLoop()
@@ -123,7 +111,7 @@ internal sealed class TrayAppContext : ApplicationContext
             case CMD_OPEN: ShowLauncher(); break;
             case CMD_RELOAD: ReloadIndex(); break;
             case CMD_SETTINGS: OpenSettings(); break;
-            case CMD_UPDATE: _ = Updater.CheckAsync(_launcher, interactive: true); break;
+            case CMD_UPDATE: _ = Updater.CheckAsync(EnsureLauncher(), interactive: true); break;
             case CMD_UNINSTALL: Uninstall(); break;
             case CMD_EXIT: ExitApp(); break;
         }
@@ -149,12 +137,51 @@ internal sealed class TrayAppContext : ApplicationContext
         return SystemIcons.Application;
     }
 
+    private LauncherForm EnsureLauncher()
+    {
+        if (_launcher != null && !_launcher.IsDisposed)
+            return _launcher;
+
+        _launcher = new LauncherForm(_settings, _index, _marketplace)
+        {
+            DisposeOnHide = true
+        };
+        _launcher.SettingsApplied += OnSettingsApplied;
+        _launcher.Disposed += (_, _) =>
+        {
+            if (_launcher != null && _launcher.IsDisposed)
+                _launcher = null;
+            if (!_disposing)
+            {
+                ClearRuntimeCaches();
+                LauncherForm.ScheduleMemoryTrimStatic();
+            }
+        };
+        _ = _launcher.Handle; // ensure handle exists
+        return _launcher;
+    }
+
+    private void ClearRuntimeCaches()
+    {
+        try { _index.Clear(); } catch (Exception ex) { Program.Log(ex); }
+        try { _marketplace.Clear(); } catch (Exception ex) { Program.Log(ex); }
+        try { IconCache.Clear(); } catch (Exception ex) { Program.Log(ex); }
+    }
+
+    private void EnsureIndexWarm()
+    {
+        if (_index.Entries.Count > 0) return;
+        try { _index.Build(); }
+        catch (Exception ex) { Program.Log(ex); }
+    }
+
     private void ShowLauncher()
     {
         try
         {
-            if (_launcher.IsDisposed) return;
-            _launcher.ShowLauncher();
+            EnsureIndexWarm();
+            var launcher = EnsureLauncher();
+            launcher.ShowLauncher();
         }
         catch (Exception ex) { Program.Log(ex); }
     }
@@ -163,8 +190,13 @@ internal sealed class TrayAppContext : ApplicationContext
     {
         try
         {
-            if (_launcher.IsDisposed) return;
-            _launcher.ToggleVisibility();
+            if (_launcher != null && !_launcher.IsDisposed && _launcher.Visible)
+            {
+                _launcher.HideLauncher();
+                return;
+            }
+
+            ShowLauncher();
         }
         catch (Exception ex) { Program.Log(ex); }
     }
@@ -173,7 +205,8 @@ internal sealed class TrayAppContext : ApplicationContext
     {
         try
         {
-            _launcher.OpenSettingsRequested();
+            var launcher = EnsureLauncher();
+            launcher.OpenSettingsRequested();
         }
         catch (Exception ex) { Program.Log(ex); }
     }
@@ -192,7 +225,8 @@ internal sealed class TrayAppContext : ApplicationContext
         ApplyHotkey();
         ApplyAutostart(_settings.Autostart);
         Program.ApplyThemeFromSettings(_settings);
-        _launcher.ApplyTheme();
+        if (_launcher != null && !_launcher.IsDisposed)
+            _launcher.ApplyTheme();
     }
 
     private void ApplyHotkey()
@@ -234,7 +268,8 @@ internal sealed class TrayAppContext : ApplicationContext
 
     private void Uninstall()
     {
-        if (Uninstaller.Run(_launcher))
+        var launcher = EnsureLauncher();
+        if (Uninstaller.Run(launcher))
             ExitApp();
     }
 
@@ -245,10 +280,20 @@ internal sealed class TrayAppContext : ApplicationContext
         _tray.Visible = false;
         _hotkey.Dispose();
         _marketplace.Dispose();
-        _launcher.AllowClose();
-        _launcher.Close();
+        try
+        {
+            if (_launcher != null && !_launcher.IsDisposed)
+            {
+                _launcher.AllowClose();
+                _launcher.Close();
+                _launcher.Dispose();
+            }
+        }
+        catch { }
+        _launcher = null;
         _tray.Dispose();
         _menuOwner.Dispose();
+        _hotkeyWindow.DestroyHandle();
         Application.Exit();
     }
 
@@ -263,10 +308,38 @@ internal sealed class TrayAppContext : ApplicationContext
             _tray.Dispose();
             _hotkey.Dispose();
             _marketplace.Dispose();
+            try { if (_launcher != null && !_launcher.IsDisposed) _launcher.Dispose(); } catch { }
             _menuOwner.Dispose();
+            _hotkeyWindow.DestroyHandle();
             _stopEvent.Dispose();
         }
         base.Dispose(disposing);
+    }
+}
+
+internal sealed class HotkeyWindow : NativeWindow, IDisposable
+{
+    private readonly Action _onHotkey;
+
+    public HotkeyWindow(Action onHotkey)
+    {
+        _onHotkey = onHotkey;
+        CreateHandle(new CreateParams());
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == NativeMethods.WM_HOTKEY)
+        {
+            _onHotkey();
+            return;
+        }
+        base.WndProc(ref m);
+    }
+
+    public void Dispose()
+    {
+        try { DestroyHandle(); } catch { }
     }
 }
 
@@ -291,4 +364,3 @@ internal sealed class HotkeyMessageFilter : IMessageFilter
         return false;
     }
 }
-

@@ -35,7 +35,7 @@ internal static class Updater
     }
 
     /// <summary>Checks GitHub for the latest release. Prompts on the UI thread when an update exists.</summary>
-    public static async Task CheckAsync(Form uiOwner, bool interactive)
+    public static async Task CheckAsync(Form? uiOwner, bool interactive)
     {
         ReleaseInfo? release = null;
         string? error = null;

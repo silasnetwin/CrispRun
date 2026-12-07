@@ -86,6 +86,16 @@ internal sealed class MarketplacePluginService : IDisposable
         _debounce = new System.Threading.Timer(_ => { Reload(); var handler = Changed; if (handler == null) return; if (_sync != null) _sync.Post(__ => handler(), null); else handler(); }, null, 250, Timeout.Infinite);
     }
 
+    public void Clear()
+    {
+        lock (_gate) _plugins = new List<MarketplacePlugin>();
+        try { _watcher?.Dispose(); } catch { }
+        try { _debounce?.Dispose(); } catch { }
+        _watcher = null;
+        _debounce = null;
+        _initialized = false;
+    }
+
     public void Dispose() { _watcher?.Dispose(); _debounce?.Dispose(); }
 
     public static void OpenInCrispLauncher()

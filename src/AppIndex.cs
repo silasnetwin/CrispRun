@@ -15,6 +15,14 @@ internal sealed class AppIndex
 
     public Task BuildAsync() => Task.Run(Build);
 
+    public void Clear()
+    {
+        lock (_lock)
+        {
+            _entries.Clear();
+        }
+    }
+
     public void Build()
     {
         var candidates = new List<AppEntry>(256);

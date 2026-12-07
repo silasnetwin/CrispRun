@@ -190,14 +190,14 @@ internal static partial class NativeMethods
     public static partial bool GetCursorPos(out POINT lpPoint);
 
     [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool SetProcessWorkingSetSize(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize);
+    private static extern bool SetProcessWorkingSetSizeEx(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize, uint flags);
 
     public static void TrimWorkingSet()
     {
         try
         {
             using var p = System.Diagnostics.Process.GetCurrentProcess();
-            SetProcessWorkingSetSize(p.Handle, (IntPtr)(-1), (IntPtr)(-1));
+            SetProcessWorkingSetSizeEx(p.Handle, (IntPtr)(-1), (IntPtr)(-1), 0);
         }
         catch { }
     }
