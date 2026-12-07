@@ -74,9 +74,7 @@ internal static class IconCache
                 if (hr != 0 || hbm == IntPtr.Zero) return null;
                 try
                 {
-                    using var bmp = Image.FromHbitmap(hbm);
-                    // Clone to detach from HBITMAP
-                    return new Bitmap(bmp);
+                    return HBitmapToAlphaBitmap(hbm, size);
                 }
                 finally
                 {
@@ -207,8 +205,173 @@ internal static class IconCache
         return bmp;
     }
 
+    private static Bitmap HBitmapToAlphaBitmap(IntPtr hbm, int fallbackSize)
+    {
+        try
+        {
+            var bm = new BITMAP();
+            if (GetObject(hbm, Marshal.SizeOf<BITMAP>(), ref bm) == 0)
+            {
+                using var tmp = Image.FromHbitmap(hbm);
+                return new Bitmap(tmp);
+            }
+
+            int width = bm.bmWidth;
+            int height = bm.bmHeight;
+            if (width <= 0 || height == 0)
+            {
+                using var tmp = Image.FromHbitmap(hbm);
+                return new Bitmap(tmp);
+            }
+
+            // Create a top-down DIB section to read pixels with alpha
+            var bih = new BITMAPINFOHEADER
+            {
+                biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
+                biWidth = width,
+                biHeight = -Math.Abs(height), // top-down
+                biPlanes = 1,
+                biBitCount = 32,
+                biCompression = BI_RGB
+            };
+
+            var bits = new byte[width * Math.Abs(height) * 4];
+            IntPtr screenDc = GetDC(IntPtr.Zero);
+            try
+            {
+                int lines = GetDIBits(screenDc, hbm, 0, (uint)Math.Abs(height), bits, ref bih, DIB_RGB_COLORS);
+                if (lines == 0)
+                {
+                    using var tmp = Image.FromHbitmap(hbm);
+                    return new Bitmap(tmp);
+                }
+            }
+            finally
+            {
+                ReleaseDC(IntPtr.Zero, screenDc);
+            }
+
+            var result = new Bitmap(width, Math.Abs(height), System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            var data = result.LockBits(new Rectangle(0, 0, result.Width, result.Height),
+                System.Drawing.Imaging.ImageLockMode.WriteOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            try
+            {
+                Marshal.Copy(bits, 0, data.Scan0, bits.Length);
+            }
+            finally
+            {
+                result.UnlockBits(data);
+            }
+
+            // If alpha is fully zero (some icons), try to restore by treating as opaque where RGB != 0
+            if (IsFullyTransparent(result))
+            {
+                UnpremultiplyAndFixAlpha(result);
+            }
+            else
+            {
+                // GetDIBits returns premultiplied alpha for DIB section bitmaps from shell; unpremultiply for GDI+ draw
+                UnpremultiplyAlpha(result);
+            }
+
+            return result;
+        }
+        catch
+        {
+            using var tmp = Image.FromHbitmap(hbm);
+            return new Bitmap(tmp);
+        }
+    }
+
+    private static unsafe bool IsFullyTransparent(Bitmap bmp)
+    {
+        var data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height),
+            System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        try
+        {
+            byte* p = (byte*)data.Scan0;
+            int total = data.Stride * bmp.Height;
+            for (int i = 3; i < total; i += 4)
+            {
+                if (p[i] != 0) return false;
+            }
+            return true;
+        }
+        finally { bmp.UnlockBits(data); }
+    }
+
+    private static unsafe void UnpremultiplyAndFixAlpha(Bitmap bmp)
+    {
+        var data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height),
+            System.Drawing.Imaging.ImageLockMode.ReadWrite, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        try
+        {
+            byte* p = (byte*)data.Scan0;
+            int total = data.Stride * bmp.Height;
+            for (int i = 0; i < total; i += 4)
+            {
+                byte b = p[i];
+                byte g = p[i + 1];
+                byte r = p[i + 2];
+                p[i + 3] = (r == 0 && g == 0 && b == 0) ? (byte)0 : (byte)255;
+            }
+        }
+        finally { bmp.UnlockBits(data); }
+    }
+
+    private static unsafe void UnpremultiplyAlpha(Bitmap bmp)
+    {
+        var data = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height),
+            System.Drawing.Imaging.ImageLockMode.ReadWrite, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        try
+        {
+            byte* p = (byte*)data.Scan0;
+            int total = data.Stride * bmp.Height;
+            for (int i = 0; i < total; i += 4)
+            {
+                byte a = p[i + 3];
+                if (a == 0 || a == 255) continue;
+                p[i] = (byte)Math.Min(255, p[i] * 255 / a);       // B
+                p[i + 1] = (byte)Math.Min(255, p[i + 1] * 255 / a); // G
+                p[i + 2] = (byte)Math.Min(255, p[i + 2] * 255 / a); // R
+            }
+        }
+        finally { bmp.UnlockBits(data); }
+    }
+
+    private const uint BI_RGB = 0;
+    private const uint DIB_RGB_COLORS = 0;
+
     [StructLayout(LayoutKind.Sequential)]
     private struct SIZE { public int cx; public int cy; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BITMAP
+    {
+        public int bmType;
+        public int bmWidth;
+        public int bmHeight;
+        public int bmWidthBytes;
+        public ushort bmPlanes;
+        public ushort bmBitsPixel;
+        public IntPtr bmBits;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BITMAPINFOHEADER
+    {
+        public uint biSize;
+        public int biWidth;
+        public int biHeight;
+        public ushort biPlanes;
+        public ushort biBitCount;
+        public uint biCompression;
+        public uint biSizeImage;
+        public int biXPelsPerMeter;
+        public int biYPelsPerMeter;
+        public uint biClrUsed;
+        public uint biClrImportant;
+    }
 
     [ComImport]
     [Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")]
@@ -234,6 +397,18 @@ internal static class IconCache
 
     [DllImport("gdi32.dll")]
     private static extern bool DeleteObject(IntPtr hObject);
+
+    [DllImport("gdi32.dll")]
+    private static extern int GetObject(IntPtr hObject, int nSize, ref BITMAP lpObject);
+
+    [DllImport("gdi32.dll")]
+    private static extern int GetDIBits(IntPtr hdc, IntPtr hbmp, uint uStartScan, uint cScanLines, byte[] lpvBits, ref BITMAPINFOHEADER lpbi, uint uUsage);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDC(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
 }
 
 // Alias for DestroyIconPInvoke used above (keeps code explicit)
