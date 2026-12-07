@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using CrispRun.Plugins;
 
 namespace CrispRun;
@@ -40,6 +40,14 @@ internal sealed class SearchEngine
         {
             results.Add(web);
             return results; // explicit intent
+        }
+
+        // Emoji lookup (emoji ... or :...)
+        var emojiResults = EmojiPlugin.TryMatch(q);
+        if (emojiResults.Count > 0)
+        {
+            results.AddRange(emojiResults);
+            return results.Take(10).ToList();
         }
 
         // Marketplace trigger typed but no term yet (e.g. "snip ", "port ")
@@ -270,7 +278,26 @@ internal sealed class SearchEngine
                 }
             }
 
-            if (!prefixMatch && !prefixExact && !nameMatch) continue;
+                        // clipboard history plugin
+            if (id == "crisprun-clipboard-history")
+            {
+                if (prefixMatch || prefixExact || qLower == "clip" || qLower.StartsWith("clip "))
+                {
+                    var term = prefixMatch ? MarketplacePluginService.ExtractTerm(q, prefix) : (qLower.StartsWith("clip ") ? q.Substring(5).Trim() : string.Empty);
+                    return BuildClipboardResults(plugin, q, term);
+                }
+            }
+
+            // process manager plugin
+            if (id == "crisprun-process-manager")
+            {
+                if (prefixMatch || prefixExact || qLower == "kill" || qLower.StartsWith("kill "))
+                {
+                    var term = prefixMatch ? MarketplacePluginService.ExtractTerm(q, prefix) : (qLower.StartsWith("kill ") ? q.Substring(5).Trim() : string.Empty);
+                    return BuildProcessResults(plugin, q, term);
+                }
+            }
+if (!prefixMatch && !prefixExact && !nameMatch) continue;
 
             // prefix typed with term
             if (prefixMatch)
@@ -332,6 +359,96 @@ internal sealed class SearchEngine
         return results;
     }
 
+    private List<SearchResult> BuildClipboardResults(MarketplacePlugin plugin, string query, string term)
+    {
+        var results = new List<SearchResult>();
+        var items = ClipboardHistoryService.Search(term);
+        if (items.Count == 0)
+        {
+            results.Add(new SearchResult
+            {
+                Title = string.IsNullOrWhiteSpace(term) ? "Clipboard-Verlauf ist leer" : $"Keine Treffer für \"{term}\"",
+                Subtitle = "Kopiere etwas – CrispRun merkt sich die letzten 25 Texte",
+                Kind = ResultKind.MarketplacePlugin,
+                Score = 1100,
+                Badge = "plugin"
+            });
+            return results;
+        }
+
+        int score = 1200;
+        foreach (var item in items.Take(10))
+        {
+            var text = item.Text ?? string.Empty;
+            var oneLine = text.Replace("\r", " ").Replace("\n", " ").Trim();
+            var preview = oneLine.Length > 90 ? oneLine.Substring(0, 90) + "…" : oneLine;
+            var age = FormatAge(item.CopiedAt);
+            var textCopy = text;
+            results.Add(new SearchResult
+            {
+                Title = preview,
+                Subtitle = $"Zwischenablage · {age} · Enter kopiert & fügt ein",
+                Kind = ResultKind.MarketplacePlugin,
+                Score = score--,
+                Badge = "clip",
+                CopyText = textCopy,
+                Execute = () => ClipboardHistoryService.CopyAndPaste(textCopy)
+            });
+        }
+        return results;
+    }
+
+    private static string FormatAge(DateTime time)
+    {
+        var span = DateTime.Now - time;
+        if (span.TotalSeconds < 10) return "gerade eben";
+        if (span.TotalMinutes < 1) return $"{Math.Max(1, (int)span.TotalSeconds)} s";
+        if (span.TotalHours < 1) return $"{(int)span.TotalMinutes} min";
+        if (span.TotalDays < 1) return $"{(int)span.TotalHours} h";
+        return time.ToString("dd.MM. HH:mm");
+    }
+
+    private List<SearchResult> BuildProcessResults(MarketplacePlugin plugin, string query, string term)
+    {
+        var results = new List<SearchResult>();
+        var procs = ProcessManagerService.Search(term);
+        if (procs.Count == 0)
+        {
+            results.Add(new SearchResult
+            {
+                Title = string.IsNullOrWhiteSpace(term) ? "Kein Prozess gefunden" : $"Kein Prozess für \"{term}\"",
+                Subtitle = "Tippe 'kill <prozessname>' zum Filtern",
+                Kind = ResultKind.MarketplacePlugin,
+                Score = 1100,
+                Badge = "plugin"
+            });
+            return results;
+        }
+
+        int score = 1200;
+        foreach (var p in procs)
+        {
+            var name = p.Name;
+            var ram = p.RamText;
+            var pid = p.Pid;
+            results.Add(new SearchResult
+            {
+                Title = name,
+                Subtitle = $"PID {pid} · {ram} RAM · Enter beendet Prozess sauber",
+                Kind = ResultKind.MarketplacePlugin,
+                Score = score--,
+                Badge = "kill",
+                CopyText = name,
+                Execute = () =>
+                {
+                    var (_, message) = ProcessManagerService.KillByName(name);
+                    try { MarketplacePluginService.CopyToClipboard(message); } catch { }
+                    MarketplacePluginService.ShowToastPublic(message);
+                }
+            });
+        }
+        return results;
+    }
     internal static int FuzzyScore(string query, string target)
     {
         if (string.IsNullOrEmpty(query) || string.IsNullOrEmpty(target)) return 0;
