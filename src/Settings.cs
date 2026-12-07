@@ -66,6 +66,19 @@ internal sealed class AppSettings
     {
         if (string.IsNullOrWhiteSpace(key)) return;
         LaunchCounts[key] = LaunchCounts.GetValueOrDefault(key) + 1;
+
+        // Keep the file small and avoid unbounded growth.
+        const int maxEntries = 300;
+        if (LaunchCounts.Count > maxEntries)
+        {
+            var trimmed = LaunchCounts
+                .OrderByDescending(kv => kv.Value)
+                .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+                .Take(maxEntries)
+                .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
+            LaunchCounts = trimmed;
+        }
+
         Save();
     }
 }

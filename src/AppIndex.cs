@@ -49,6 +49,16 @@ internal sealed class AppIndex
                     if (ShouldSkipStartMenu(name, lnk)) continue;
                     var (target, _) = ResolveShortcut(lnk);
                     if (!string.IsNullOrWhiteSpace(target) && IsSquirrelUpdate(name, target, lnk)) continue;
+
+                    // Skip broken shortcuts where the target is a local file path that no longer exists.
+                    if (!string.IsNullOrWhiteSpace(target))
+                    {
+                        string t = target.Trim().Trim('"');
+                        bool looksLikePath = t.Contains(":\\") || t.StartsWith("\\\\", StringComparison.Ordinal);
+                        if (looksLikePath && !File.Exists(t) && !Directory.Exists(t))
+                            continue;
+                    }
+
                     Add(name, lnk, lnk, null, "App");
                 }
                 catch { }

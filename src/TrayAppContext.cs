@@ -175,13 +175,18 @@ internal sealed class TrayAppContext : ApplicationContext
 
     private void ApplyHotkey()
     {
-        if (!_hotkey.Register(_settings.Hotkey))
+        if (_hotkey.Register(_settings.Hotkey))
+            return;
+
+        Program.Log(new InvalidOperationException($"Failed to register hotkey '{_settings.Hotkey}'."));
+
+        // Fallback to default
+        if (!_settings.Hotkey.Equals("Ctrl+Space", StringComparison.OrdinalIgnoreCase))
         {
-            // Fallback to default
-            if (!_settings.Hotkey.Equals("Ctrl+Space", StringComparison.OrdinalIgnoreCase))
-            {
-                _hotkey.Register("Ctrl+Space");
-            }
+            if (_hotkey.Register("Ctrl+Space"))
+                return;
+
+            Program.Log(new InvalidOperationException("Failed to register fallback hotkey 'Ctrl+Space'."));
         }
     }
 
