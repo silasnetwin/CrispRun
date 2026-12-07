@@ -20,15 +20,15 @@ internal sealed class SettingsForm : Form
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
     private readonly AppSettings _settings;
-    private readonly TextBox _hotkeyBox;
-    private readonly CheckBox _autostartBox;
-    private readonly TextBox _googleBox;
-    private readonly TextBox _ytBox;
-    private readonly TextBox _ghBox;
-    private readonly ComboBox _themeBox;
+    private readonly RoundedField _hotkeyField;
+    private readonly ToggleSwitch _autostartToggle;
+    private readonly RoundedField _googleField;
+    private readonly RoundedField _ytField;
+    private readonly RoundedField _ghField;
+    private readonly SegmentedControl _themeSegments;
     private readonly Label _status;
-    private readonly Button _saveBtn;
-    private readonly Button _cancelBtn;
+    private readonly ThemedButton _saveBtn;
+    private readonly ThemedButton _cancelBtn;
 
     private readonly Panel _header;
     private readonly Panel _closeBtn;
@@ -48,12 +48,13 @@ internal sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         ShowInTaskbar = false;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(500, 520);
+        ClientSize = new Size(500, 480);
         Font = new Font("Segoe UI", 9.5f, FontStyle.Regular, GraphicsUnit.Point);
         KeyPreview = true;
         DoubleBuffered = true;
         Padding = new Padding(1);
 
+        // ---- Header -------------------------------------------------------
         _header = new Panel { Dock = DockStyle.Top, Height = 52 };
         _header.Paint += Header_Paint;
         _header.MouseDown += Header_MouseDown;
@@ -94,63 +95,57 @@ internal sealed class SettingsForm : Form
         _header.Controls.Add(subtitle);
         _header.Controls.Add(_closeBtn);
 
-        // Hotkey
-        var hotkeyLabel = MakeLabel("Globaler Hotkey:", 24, 82);
-        _hotkeyBox = new TextBox
-        {
-            Location = new Point(146, 78),
-            Width = 330,
-            ReadOnly = true,
-            BorderStyle = BorderStyle.FixedSingle,
-            Text = settings.Hotkey
-        };
-        _hotkeyBox.KeyDown += HotkeyBox_KeyDown;
+        // ---- Hotkey -------------------------------------------------------
+        var hotkeyLabel = MakeLabel("Globaler Hotkey", 24, 78);
+        _hotkeyField = new RoundedField(settings.Hotkey, readOnly: true) { Location = new Point(140, 72), Size = new Size(332, 32) };
+        _hotkeyField.Box.KeyDown += HotkeyBox_KeyDown;
 
         var hint = new Label
         {
             Text = "Klicke das Feld an und drücke deine Kombination (z. B. Ctrl+Space).",
             AutoSize = true,
             Font = new Font("Segoe UI", 8.25f, FontStyle.Regular, GraphicsUnit.Point),
-            Location = new Point(24, 114),
+            Location = new Point(24, 112),
             BackColor = Color.Transparent
         };
 
-        // Web prefixes
-        var googleLabel = MakeLabel("Google-Präfix:", 24, 154);
-        _googleBox = MakeTextBox(settings.SearchEnginePrefix, 146, 150, 120);
-        var ytLabel = MakeLabel("YouTube-Präfix:", 24, 192);
-        _ytBox = MakeTextBox(settings.YouTubePrefix, 146, 188, 120);
-        var ghLabel = MakeLabel("GitHub-Präfix:", 24, 230);
-        _ghBox = MakeTextBox(settings.GitHubPrefix, 146, 226, 120);
+        // ---- Options ------------------------------------------------------
+        _autostartToggle = new ToggleSwitch { Location = new Point(24, 140) };
+        _autostartToggle.IsOn = settings.Autostart;
 
-        // Options
-        _autostartBox = new CheckBox
+        var autostartLabel = MakeLabel("Mit Windows starten (Autostart)", 74, 143);
+
+        // ---- Web search ---------------------------------------------------
+        var webSection = new SectionHeader("WEB-SUCHE") { Location = new Point(24, 182), Width = 452 };
+
+        var googleLabel = MakeLabel("Google-Präfix", 24, 210);
+        _googleField = new RoundedField(settings.SearchEnginePrefix) { Location = new Point(140, 204), Size = new Size(332, 32) };
+
+        var ytLabel = MakeLabel("YouTube-Präfix", 24, 250);
+        _ytField = new RoundedField(settings.YouTubePrefix) { Location = new Point(140, 244), Size = new Size(332, 32) };
+
+        var ghLabel = MakeLabel("GitHub-Präfix", 24, 290);
+        _ghField = new RoundedField(settings.GitHubPrefix) { Location = new Point(140, 284), Size = new Size(332, 32) };
+
+        // ---- Appearance ---------------------------------------------------
+        var appearanceSection = new SectionHeader("DARSTELLUNG") { Location = new Point(24, 328), Width = 452 };
+
+        var themeLabel = MakeLabel("Design", 24, 358);
+        _themeSegments = new SegmentedControl(["Dunkel", "Hell", "System"])
         {
-            Text = "Mit Windows starten (Autostart)",
-            Checked = settings.Autostart,
-            AutoSize = true,
-            Location = new Point(24, 274),
-            BackColor = Color.Transparent
+            Location = new Point(140, 352),
+            Size = new Size(332, 30)
         };
+        _themeSegments.SelectedIndex = ThemeModeToIndex(ParseThemeMode(settings.ThemeMode));
+        _themeSegments.SelectionChanged += () =>
+            ApplyTheme(Theme.Resolve(IndexToThemeMode(_themeSegments.SelectedIndex)));
 
-        var themeLabel = MakeLabel("Darstellung:", 24, 314);
-        _themeBox = new ComboBox
-        {
-            Location = new Point(146, 310),
-            Width = 170,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            FlatStyle = FlatStyle.Flat
-        };
-        _themeBox.Items.AddRange(["Dunkel", "Hell", "System"]);
-        _themeBox.SelectedIndex = ThemeModeToIndex(ParseThemeMode(settings.ThemeMode));
-        _themeBox.SelectedIndexChanged += (_, _) =>
-            ApplyTheme(Theme.Resolve(IndexToThemeMode(_themeBox.SelectedIndex)));
-
+        // ---- Footer -------------------------------------------------------
         _status = new Label
         {
             Text = "",
             AutoSize = true,
-            Location = new Point(24, 362),
+            Location = new Point(24, 396),
             BackColor = Color.Transparent,
             Tag = "accent"
         };
@@ -159,36 +154,33 @@ internal sealed class SettingsForm : Form
         {
             Text = "CrispRun v" + Updater.CurrentVersion,
             AutoSize = true,
-            Location = new Point(24, 478),
-            BackColor = Color.Transparent
+            Location = new Point(24, 434),
+            BackColor = Color.Transparent,
+            Tag = "muted"
         };
-        version.Tag = "muted";
 
-        _saveBtn = new Button
+        _saveBtn = new ThemedButton("Speichern", accent: true)
         {
-            Text = "Speichern",
-            Location = new Point(274, 458),
-            Size = new Size(100, 36),
-            FlatStyle = FlatStyle.Flat
+            Location = new Point(274, 422),
+            Size = new Size(100, 34)
         };
-        _saveBtn.FlatAppearance.BorderSize = 0;
         _saveBtn.Click += (_, _) => SaveSettings();
 
-        _cancelBtn = new Button
+        _cancelBtn = new ThemedButton("Abbrechen")
         {
-            Text = "Abbrechen",
-            Location = new Point(386, 458),
-            Size = new Size(90, 36),
-            FlatStyle = FlatStyle.Flat
+            Location = new Point(386, 422),
+            Size = new Size(90, 34)
         };
         _cancelBtn.Click += (_, _) => CancelAndClose();
 
         AcceptButton = _saveBtn;
         CancelButton = _cancelBtn;
 
-        Controls.AddRange([_header, hotkeyLabel, _hotkeyBox, hint,
-            googleLabel, _googleBox, ytLabel, _ytBox, ghLabel, _ghBox,
-            _autostartBox, themeLabel, _themeBox, _status, version, _saveBtn, _cancelBtn]);
+        Controls.AddRange([_header, hotkeyLabel, _hotkeyField, hint,
+            _autostartToggle, autostartLabel,
+            webSection, googleLabel, _googleField, ytLabel, _ytField, ghLabel, _ghField,
+            appearanceSection, themeLabel, _themeSegments,
+            _status, version, _saveBtn, _cancelBtn]);
 
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
@@ -201,14 +193,6 @@ internal sealed class SettingsForm : Form
         AutoSize = true,
         Location = new Point(x, y),
         BackColor = Color.Transparent
-    };
-
-    private TextBox MakeTextBox(string value, int x, int y, int width) => new()
-    {
-        Text = value,
-        Location = new Point(x, y),
-        Width = width,
-        BorderStyle = BorderStyle.FixedSingle
     };
 
     protected override void OnHandleCreated(EventArgs e)
@@ -248,18 +232,19 @@ internal sealed class SettingsForm : Form
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var rect = _closeBtn.ClientRectangle;
+        bool light = Painting.IsLight(_palette.Bg);
 
         if (_closeHover)
         {
-            using var bg = new SolidBrush(_palette.Border.R < 160 ? Color.FromArgb(52, 40, 46) : Color.FromArgb(255, 232, 232));
-            using var path = Rounded(rect, 6);
+            using var bg = new SolidBrush(light ? Color.FromArgb(255, 232, 232) : Color.FromArgb(52, 40, 46));
+            using var path = Painting.Rounded(rect, 6);
             g.FillPath(bg, path);
         }
 
         var color = _closeHover
-            ? (_palette.Border.R < 160 ? Color.FromArgb(255, 120, 130) : Color.FromArgb(255, 69, 58))
+            ? (light ? Color.FromArgb(255, 69, 58) : Color.FromArgb(255, 120, 130))
             : _palette.Muted;
-        using var pen = new Pen(color, 1.6f);
+        using var pen = new Pen(color, 1.7f);
         int cx = rect.Width / 2, cy = rect.Height / 2;
         g.DrawLine(pen, cx - 5, cy - 5, cx + 5, cy + 5);
         g.DrawLine(pen, cx + 5, cy - 5, cx - 5, cy + 5);
@@ -277,40 +262,32 @@ internal sealed class SettingsForm : Form
         {
             switch (control)
             {
+                case SectionHeader section:
+                    section.ApplyPalette(palette);
+                    break;
+                case RoundedField field:
+                    field.ApplyPalette(palette);
+                    break;
+                case ToggleSwitch toggle:
+                    toggle.ApplyPalette(palette);
+                    break;
+                case SegmentedControl segments:
+                    segments.ApplyPalette(palette);
+                    break;
+                case ThemedButton button:
+                    button.ApplyPalette(palette);
+                    break;
                 case Label label:
                     label.ForeColor = (label.Tag as string) switch
                     {
                         "accent" => palette.Accent,
                         "muted" => palette.Muted,
-                        _ => label.Font.Size <= 9f ? palette.Muted : palette.Text
+                        _ => palette.Muted
                     };
-                    break;
-                case TextBox box:
-                    box.BackColor = palette.InputBg;
-                    box.ForeColor = palette.Text;
-                    break;
-                case ComboBox combo:
-                    combo.BackColor = palette.InputBg;
-                    combo.ForeColor = palette.Text;
-                    break;
-                case CheckBox check:
-                    check.ForeColor = palette.Text;
-                    break;
-                case Button button when button == _saveBtn:
-                    button.BackColor = palette.Accent;
-                    button.ForeColor = palette.Accent.R > 200 && palette.Accent.G > 200
-                        ? Color.FromArgb(11, 18, 32)
-                        : Color.White;
-                    break;
-                case Button button:
-                    button.BackColor = palette.InputBg;
-                    button.ForeColor = palette.Text;
-                    button.FlatAppearance.BorderColor = palette.Border;
                     break;
             }
         }
 
-        // Title/subtitle in the header
         foreach (Control control in _header.Controls)
         {
             if (control is Label label)
@@ -363,7 +340,7 @@ internal sealed class SettingsForm : Form
 
         if (parts.Count >= 2)
         {
-            _hotkeyBox.Text = string.Join("+", parts);
+            _hotkeyField.Box.Text = string.Join("+", parts);
             _status.Text = "";
         }
         else
@@ -375,7 +352,7 @@ internal sealed class SettingsForm : Form
 
     private void SaveSettings()
     {
-        var hotkey = _hotkeyBox.Text.Trim();
+        var hotkey = _hotkeyField.Box.Text.Trim();
         if (!HotkeyManager.TryParse(hotkey, out _, out _))
         {
             _status.ForeColor = Color.Orange;
@@ -384,11 +361,11 @@ internal sealed class SettingsForm : Form
         }
 
         _settings.Hotkey = HotkeyManager.Normalize(hotkey);
-        _settings.SearchEnginePrefix = SanitizePrefix(_googleBox.Text, "g");
-        _settings.YouTubePrefix = SanitizePrefix(_ytBox.Text, "yt");
-        _settings.GitHubPrefix = SanitizePrefix(_ghBox.Text, "gh");
-        _settings.Autostart = _autostartBox.Checked;
-        _settings.ThemeMode = IndexToThemeMode(_themeBox.SelectedIndex) switch
+        _settings.SearchEnginePrefix = SanitizePrefix(_googleField.Box.Text, "g");
+        _settings.YouTubePrefix = SanitizePrefix(_ytField.Box.Text, "yt");
+        _settings.GitHubPrefix = SanitizePrefix(_ghField.Box.Text, "gh");
+        _settings.Autostart = _autostartToggle.IsOn;
+        _settings.ThemeMode = IndexToThemeMode(_themeSegments.SelectedIndex) switch
         {
             ThemeMode.Light => "Light",
             ThemeMode.System => "System",
@@ -436,8 +413,22 @@ internal sealed class SettingsForm : Form
         ThemeMode.System => 2,
         _ => 0
     };
+}
 
-    private static GraphicsPath Rounded(Rectangle rect, int radius)
+// ---------------------------------------------------------------------------
+// Small self-painted controls so the whole dialog shares one visual language.
+// ---------------------------------------------------------------------------
+
+internal static class Painting
+{
+    public static bool IsLight(Color c) => (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) > 140;
+
+    public static Color Mix(Color a, Color b, float t) => Color.FromArgb(
+        (int)(a.R + (b.R - a.R) * t),
+        (int)(a.G + (b.G - a.G) * t),
+        (int)(a.B + (b.B - a.B) * t));
+
+    public static GraphicsPath Rounded(Rectangle rect, int radius)
     {
         var path = new GraphicsPath();
         int d = Math.Min(radius * 2, Math.Min(rect.Width, rect.Height));
@@ -448,5 +439,282 @@ internal sealed class SettingsForm : Form
         path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
         path.CloseFigure();
         return path;
+    }
+}
+
+internal sealed class SectionHeader : Control
+{
+    private ThemePalette _palette = ThemePalette.Dark;
+
+    public SectionHeader(string text)
+    {
+        Text = text;
+        Height = 22;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                 ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+        Font = new Font("Segoe UI Semibold", 8.25f, FontStyle.Bold, GraphicsUnit.Point);
+    }
+
+    public void ApplyPalette(ThemePalette palette)
+    {
+        _palette = palette;
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+        TextRenderer.DrawText(g, Text, Font, new Point(0, (Height - TextRenderer.MeasureText(Text, Font).Height) / 2),
+            _palette.Muted, TextFormatFlags.NoPadding);
+        int textWidth = TextRenderer.MeasureText(g, Text, Font, Size.Empty, TextFormatFlags.NoPadding).Width;
+        int lineY = Height / 2 + 1;
+        using var pen = new Pen(_palette.Border);
+        g.DrawLine(pen, textWidth + 10, lineY, Width, lineY);
+    }
+}
+
+internal sealed class RoundedField : Panel
+{
+    public readonly TextBox Box;
+    private ThemePalette _palette = ThemePalette.Dark;
+    private bool _focused;
+
+    public RoundedField(string text, bool readOnly = false)
+    {
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                 ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+        Height = 32;
+        Box = new TextBox
+        {
+            Text = text,
+            BorderStyle = BorderStyle.None,
+            ReadOnly = readOnly,
+            Anchor = AnchorStyles.Left | AnchorStyles.Right
+        };
+        Box.GotFocus += (_, _) => { _focused = true; Invalidate(); };
+        Box.LostFocus += (_, _) => { _focused = false; Invalidate(); };
+        Controls.Add(Box);
+    }
+
+    public void ApplyPalette(ThemePalette palette)
+    {
+        _palette = palette;
+        Box.BackColor = palette.InputBg;
+        Box.ForeColor = palette.Text;
+        Invalidate();
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        if (Box != null)
+            Box.SetBounds(11, Math.Max(0, (Height - Box.PreferredHeight) / 2), Math.Max(10, Width - 22), Box.PreferredHeight);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+        using var path = Painting.Rounded(rect, 8);
+        using var fill = new SolidBrush(_palette.InputBg);
+        g.FillPath(fill, path);
+        using var pen = new Pen(_focused ? _palette.Accent : _palette.Border, _focused ? 1.4f : 1f);
+        g.DrawPath(pen, path);
+    }
+}
+
+internal sealed class ThemedButton : Button
+{
+    private readonly bool _accent;
+    private ThemePalette _palette = ThemePalette.Dark;
+    private bool _hover;
+    private bool _pressed;
+
+    public ThemedButton(string text, bool accent = false)
+    {
+        Text = text;
+        _accent = accent;
+        FlatStyle = FlatStyle.Flat;
+        FlatAppearance.BorderSize = 0;
+        Cursor = Cursors.Hand;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                 ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+        Font = new Font("Segoe UI", 9.5f, FontStyle.Regular, GraphicsUnit.Point);
+    }
+
+    public void ApplyPalette(ThemePalette palette)
+    {
+        _palette = palette;
+        Invalidate();
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hover = false; _pressed = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs mevent) { _pressed = true; Invalidate(); base.OnMouseDown(mevent); }
+    protected override void OnMouseUp(MouseEventArgs mevent) { _pressed = false; Invalidate(); base.OnMouseUp(mevent); }
+
+    protected override void OnPaint(PaintEventArgs pevent)
+    {
+        var g = pevent.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+        var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+        using var path = Painting.Rounded(rect, 8);
+
+        Color fill, text, border;
+        if (_accent)
+        {
+            fill = _palette.Accent;
+            if (_hover) fill = Painting.Mix(fill, Painting.IsLight(fill) ? Color.Black : Color.White, 0.08f);
+            if (_pressed) fill = Painting.Mix(fill, Color.Black, 0.12f);
+            text = Painting.IsLight(fill) ? Color.FromArgb(11, 18, 32) : Color.White;
+            border = fill;
+        }
+        else
+        {
+            fill = _hover ? _palette.Selection : _palette.Bg;
+            if (_pressed) fill = Painting.Mix(fill, _palette.Text, 0.08f);
+            text = _palette.Text;
+            border = _palette.Border;
+        }
+
+        using (var brush = new SolidBrush(fill)) g.FillPath(brush, path);
+        using (var pen = new Pen(border)) g.DrawPath(pen, path);
+
+        TextRenderer.DrawText(g, Text, Font, rect, text,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+    }
+}
+
+internal sealed class ToggleSwitch : Control
+{
+    private ThemePalette _palette = ThemePalette.Dark;
+    private bool _hover;
+
+    public bool IsOn;
+
+    public ToggleSwitch()
+    {
+        Size = new Size(40, 22);
+        Cursor = Cursors.Hand;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                 ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+    }
+
+    public void ApplyPalette(ThemePalette palette)
+    {
+        _palette = palette;
+        Invalidate();
+    }
+
+    protected override void OnClick(EventArgs e) { IsOn = !IsOn; Invalidate(); base.OnClick(e); }
+    protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var track = new Rectangle(0, (Height - 22) / 2, 40, 22);
+        using var path = Painting.Rounded(track, 11);
+
+        Color trackColor = IsOn
+            ? _palette.Accent
+            : (_hover ? Painting.Mix(_palette.Border, _palette.Muted, 0.3f) : Painting.Mix(_palette.Border, _palette.Muted, 0.15f));
+        using (var brush = new SolidBrush(trackColor)) g.FillPath(brush, path);
+
+        int knob = 16;
+        int knobX = IsOn ? track.Right - knob - 3 : track.X + 3;
+        int knobY = track.Y + (track.Height - knob) / 2;
+        using var knobBrush = new SolidBrush(Color.White);
+        g.FillEllipse(knobBrush, knobX, knobY, knob, knob);
+    }
+}
+
+internal sealed class SegmentedControl : Control
+{
+    private readonly string[] _items;
+    private ThemePalette _palette = ThemePalette.Dark;
+    private int _hoverIndex = -1;
+
+    public int SelectedIndex;
+    public event Action? SelectionChanged;
+
+    public SegmentedControl(string[] items)
+    {
+        _items = items;
+        Height = 30;
+        Cursor = Cursors.Hand;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                 ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+        Font = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point);
+    }
+
+    public void ApplyPalette(ThemePalette palette)
+    {
+        _palette = palette;
+        Invalidate();
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        int index = e.X * _items.Length / Math.Max(1, Width);
+        index = Math.Clamp(index, 0, _items.Length - 1);
+        if (index != _hoverIndex) { _hoverIndex = index; Invalidate(); }
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        _hoverIndex = -1;
+        Invalidate();
+        base.OnMouseLeave(e);
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        int index = Math.Clamp(e.X * _items.Length / Math.Max(1, Width), 0, _items.Length - 1);
+        if (index == SelectedIndex) return;
+        SelectedIndex = index;
+        Invalidate();
+        SelectionChanged?.Invoke();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+        var track = new Rectangle(0, 0, Width - 1, Height - 1);
+        using (var trackPath = Painting.Rounded(track, 8))
+        using (var trackBrush = new SolidBrush(_palette.Selection))
+            g.FillPath(trackBrush, trackPath);
+
+        int segWidth = Width / _items.Length;
+        for (int i = 0; i < _items.Length; i++)
+        {
+            var seg = new Rectangle(i * segWidth + 3, 3, segWidth - 6, Height - 7);
+            if (i == SelectedIndex)
+            {
+                using var selPath = Painting.Rounded(seg, 6);
+                using var selBrush = new SolidBrush(Painting.IsLight(_palette.Bg) ? Color.White : _palette.Border);
+                g.FillPath(selBrush, selPath);
+            }
+            else if (i == _hoverIndex)
+            {
+                using var hoverPath = Painting.Rounded(seg, 6);
+                using var hoverBrush = new SolidBrush(Color.FromArgb(28, _palette.Text));
+                g.FillPath(hoverBrush, hoverPath);
+            }
+
+            var textColor = i == SelectedIndex ? _palette.Text : _palette.Muted;
+            TextRenderer.DrawText(g, _items[i], Font, seg, textColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+        }
     }
 }
