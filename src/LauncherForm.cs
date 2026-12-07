@@ -581,12 +581,24 @@ internal sealed class LauncherForm : Form
 
     public void AllowClose() => _allowClose = true;
 
+    private SettingsForm? _settingsForm;
+
     public void OpenSettingsRequested()
     {
+        if (_settingsForm is { IsDisposed: false })
+        {
+            if (_settingsForm.WindowState == FormWindowState.Minimized)
+                _settingsForm.WindowState = FormWindowState.Normal;
+            _settingsForm.Activate();
+            _settingsForm.BringToFront();
+            return;
+        }
+
         _suppressDeactivateClose = true;
         try
         {
             using var dlg = new SettingsForm(_settings, _marketplace);
+            _settingsForm = dlg;
             dlg.StartPosition = FormStartPosition.CenterScreen;
             dlg.ShowDialog(this);
             // Hotkey may have changed - notify via event
@@ -594,6 +606,7 @@ internal sealed class LauncherForm : Form
         }
         finally
         {
+            _settingsForm = null;
             _suppressDeactivateClose = false;
         }
     }

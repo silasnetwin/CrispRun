@@ -1,13 +1,18 @@
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+
 namespace CrispRun;
 
 internal static class Program
 {
     private const string MutexName = "Local\\CrispRun_SingleInstance";
+    private const string ShowEventName = "Local\\CrispRun_Show";
 
-    [System.Runtime.InteropServices.DllImport("uxtheme.dll", EntryPoint = "#135", SetLastError = true)]
+    [DllImport("uxtheme.dll", EntryPoint = "#135", SetLastError = true)]
     private static extern int SetPreferredAppMode(int preferredAppMode);
 
-    [System.Runtime.InteropServices.DllImport("uxtheme.dll", EntryPoint = "#136", SetLastError = true)]
+    [DllImport("uxtheme.dll", EntryPoint = "#136", SetLastError = true)]
     private static extern void FlushMenuThemes();
 
     internal static void EnableNativeDarkMenus()
@@ -43,6 +48,20 @@ internal static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
+        using var mutex = new Mutex(initiallyOwned: true, MutexName, out bool createdNew);
+        if (!createdNew)
+        {
+            // Second instance: signal the running instance to show itself and exit immediately.
+            try
+            {
+                using var ev = EventWaitHandle.OpenExisting(ShowEventName);
+                ev.Set();
+            }
+            catch { }
+
+            return;
+        }
+
         if (args.Any(a => string.Equals(a, "--settings", StringComparison.OrdinalIgnoreCase)))
         {
             // Maintenance/testing entry point: open the settings dialog directly.
@@ -53,19 +72,6 @@ internal static class Program
             return;
         }
 
-        using var mutex = new Mutex(true, MutexName, out bool createdNew);
-        if (!createdNew)
-        {
-            // Signal existing instance to show by posting a custom message via named event.
-            try
-            {
-                using var ev = EventWaitHandle.OpenExisting("Local\\CrispRun_Show");
-                ev.Set();
-            }
-            catch { }
-            return;
-        }
-
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => Log(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log(e.ExceptionObject as Exception);
@@ -73,7 +79,7 @@ internal static class Program
         var settings = AppSettings.Load();
         ApplyThemeFromSettings(settings);
 
-        using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\CrispRun_Show");
+        using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
         using var context = new TrayAppContext(settings, showEvent);
         Application.Run(context);
     }

@@ -277,15 +277,8 @@ internal sealed class SettingsForm : Form
         BackColor = Color.Transparent
     };
 
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            var cp = base.CreateParams;
-            cp.ExStyle |= 0x02000000; // WS_EX_COMPOSITED - flicker-free repaints
-            return cp;
-        }
-    }
+    // Note: WS_EX_COMPOSITED intentionally not used here.
+    // It can cause GDI text overdraw artifacts in this mixed-control layout.
 
     protected override void OnHandleCreated(EventArgs e)
     {
@@ -387,9 +380,8 @@ internal sealed class SettingsForm : Form
         }
 
         ResumeLayout();
-        _header.Invalidate();
-        _closeBtn.Invalidate();
         Invalidate(true);
+        Update();
     }
 
     private static IEnumerable<Control> AllControls(Control parent)
