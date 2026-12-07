@@ -30,7 +30,7 @@ internal sealed class SettingsForm : Form
         MinimizeBox = false;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(480, 470);
+        ClientSize = new Size(480, 514);
         Font = new Font("Segoe UI", 9.5f, FontStyle.Regular, GraphicsUnit.Point);
 
         var title = new Label
@@ -60,7 +60,7 @@ internal sealed class SettingsForm : Form
 
         var hint = new Label
         {
-            Text = "Click the field and press your shortcut (e.g. Alt+Space).",
+            Text = "Click the field and press your shortcut (e.g. Ctrl+Space).",
             ForeColor = Muted,
             AutoSize = true,
             Location = new Point(24, y + 54)
@@ -102,21 +102,27 @@ internal sealed class SettingsForm : Form
         };
         _themeBox.Items.AddRange(new object[] { "Dark", "Light", "System" });
         _themeBox.SelectedItem = NormalizeThemeMode(_settings.ThemeMode);
+        _themeBox.SelectedIndexChanged += (_, _) =>
+            ApplyTheme(Theme.Resolve(ParseThemeMode(_themeBox.SelectedItem?.ToString())));
         Controls.Add(themeLabel);
         Controls.Add(_themeBox);
+
+        // 20 px below the appearance row, 16 px above the bottom edge
+        int buttonY = y + 45;
 
         _status = new Label
         {
             Text = "",
             ForeColor = Accent,
             AutoSize = true,
-            Location = new Point(24, y + 40)
+            Location = new Point(24, buttonY + 8),
+            Tag = "accent"
         };
 
-        var save = MakeButton("Save", 264, 420);
+        var save = MakeButton("Save", 264, buttonY);
         save.Click += (_, _) => SaveSettings();
 
-        var cancel = MakeButton("Cancel", 372, 420);
+        var cancel = MakeButton("Cancel", 372, buttonY);
         cancel.Click += (_, _) => Close();
 
         var version = new Label
@@ -124,10 +130,12 @@ internal sealed class SettingsForm : Form
             Text = "CrispRun v" + Updater.CurrentVersion,
             ForeColor = Muted,
             AutoSize = true,
-            Location = new Point(24, 429)
+            Location = new Point(388, buttonY + 8)
         };
 
         Controls.AddRange([title, subtitle, hint, _autostartBox, _status, save, cancel, version]);
+
+        ApplyTheme(Theme.Resolve(ParseThemeMode(_settings.ThemeMode)));
 
         // Set icon if available
         try
@@ -135,6 +143,55 @@ internal sealed class SettingsForm : Form
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         }
         catch { }
+    }
+
+    private void ApplyTheme(ThemePalette palette)
+    {
+        SuspendLayout();
+        BackColor = palette.Bg;
+        ForeColor = palette.Text;
+        foreach (Control control in Controls)
+            ApplyThemeTo(control, palette);
+        ResumeLayout();
+        Invalidate(true);
+    }
+
+    private static void ApplyThemeTo(Control control, ThemePalette palette)
+    {
+        switch (control)
+        {
+            case Label label:
+                label.ForeColor = label.Tag as string == "accent"
+                    ? palette.Accent
+                    : label.Font.Size >= 12 ? palette.Text : palette.Muted;
+                break;
+            case TextBox box:
+                box.BackColor = palette.InputBg;
+                box.ForeColor = palette.Text;
+                break;
+            case ComboBox combo:
+                combo.BackColor = palette.InputBg;
+                combo.ForeColor = palette.Text;
+                break;
+            case CheckBox check:
+                check.ForeColor = palette.Text;
+                break;
+            case Button button:
+                button.BackColor = palette.InputBg;
+                button.ForeColor = palette.Text;
+                button.FlatAppearance.BorderColor = palette.Border;
+                break;
+        }
+
+        foreach (Control child in control.Controls)
+            ApplyThemeTo(child, palette);
+    }
+
+    private static ThemeMode ParseThemeMode(string? mode)
+    {
+        if (string.Equals(mode, "Light", StringComparison.OrdinalIgnoreCase)) return ThemeMode.Light;
+        if (string.Equals(mode, "System", StringComparison.OrdinalIgnoreCase)) return ThemeMode.System;
+        return ThemeMode.Dark;
     }
 
     private TextBox AddLabeledBox(string label, string value, int y, out Label lbl)

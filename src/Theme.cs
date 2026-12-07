@@ -11,6 +11,7 @@ internal sealed class ThemePalette
 {
     public required Color Bg { get; init; }
     public required Color Surface { get; init; }
+    public required Color InputBg { get; init; }
     public required Color Border { get; init; }
     public required Color Selection { get; init; }
     public required Color Text { get; init; }
@@ -27,6 +28,7 @@ internal sealed class ThemePalette
     {
         Bg = ColorTranslator.FromHtml("#141820"),
         Surface = ColorTranslator.FromHtml("#141820"),
+        InputBg = ColorTranslator.FromHtml("#1E2634"),
         Border = ColorTranslator.FromHtml("#2A3447"),
         Selection = ColorTranslator.FromHtml("#1E2634"),
         Text = Color.White,
@@ -45,14 +47,15 @@ internal sealed class ThemePalette
     {
         Bg = ColorTranslator.FromHtml("#F5F5F7"),
         Surface = Color.White,
+        InputBg = Color.White,
         Border = ColorTranslator.FromHtml("#D2D2D7"),
         Selection = ColorTranslator.FromHtml("#E8E8ED"),
         Text = ColorTranslator.FromHtml("#1D1D1F"),
         Muted = ColorTranslator.FromHtml("#6E6E73"),
         Accent = ColorTranslator.FromHtml("#007AFF"),
-        BadgeKeyBg = Color.FromArgb(255, 255, 255),
-        BadgeKeyBorder = Color.FromArgb(210, 210, 215),
-        BadgeKeyText = Color.FromArgb(110, 110, 115),
+        BadgeKeyBg = ColorTranslator.FromHtml("#E5E7EB"),
+        BadgeKeyBorder = ColorTranslator.FromHtml("#D1D5DB"),
+        BadgeKeyText = ColorTranslator.FromHtml("#374151"),
         InputPlaceholder = Color.FromArgb(140, 110, 110, 115),
         ScrollThumb = Color.FromArgb(80, 60, 60, 67),
         SearchIcon = ColorTranslator.FromHtml("#86868B")

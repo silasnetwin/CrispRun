@@ -54,7 +54,7 @@ internal sealed class LauncherForm : Form
         _input = new TextBox
         {
             BorderStyle = BorderStyle.None,
-            BackColor = InputBg,
+            BackColor = Bg,
             ForeColor = Theme.Current.Text,
             Font = new Font("Segoe UI", 18f, FontStyle.Regular, GraphicsUnit.Point),
             Location = new Point(52, 22),
@@ -109,7 +109,7 @@ internal sealed class LauncherForm : Form
         if (InvokeRequired) { try { BeginInvoke(ApplyTheme); } catch { } return; }
         BackColor = Theme.Current.Bg;
         ForeColor = Theme.Current.Text;
-        _input.BackColor = Theme.Current.Surface;
+        _input.BackColor = Theme.Current.Bg;
         _input.ForeColor = Theme.Current.Text;
         _resultsPanel.ApplyTheme();
         Invalidate();
@@ -164,6 +164,49 @@ internal sealed class LauncherForm : Form
             g.DrawLine(sepPen, 12, 71, Width - 12, 71);
         }
 
+        // keycap hints for the selected result
+        if (_results.Count > 0)
+        {
+            DrawKeycaps(g);
+        }
+    }
+
+    private void DrawKeycaps(Graphics g)
+    {
+        var labels = new[] { "Tab ⇥", "Enter ↵" };
+        using var font = new Font("Segoe UI", 8.25f, FontStyle.Regular, GraphicsUnit.Point);
+        using var textBrush = new SolidBrush(Theme.Current.BadgeKeyText);
+        using var fill = new SolidBrush(Theme.Current.BadgeKeyBg);
+        using var border = new Pen(Theme.Current.BadgeKeyBorder, 1);
+
+        const int h = 22;
+        const int padX = 8;
+        int right = Width - 14;
+        int y = (72 - h) / 2;
+
+        for (int i = labels.Length - 1; i >= 0; i--)
+        {
+            var s = labels[i];
+            var textSize = TextRenderer.MeasureText(g, s, font, new Size(int.MaxValue, h),
+                TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+            int w = textSize.Width + padX * 2;
+            int x = right - w;
+            if (x < 60) return; // never clip into the search glyph
+
+            var rect = new Rectangle(x, y, w, h);
+            using (var path = RoundedRect(rect, 6))
+            {
+                g.FillPath(fill, path);
+                g.DrawPath(border, path);
+            }
+
+            TextRenderer.DrawText(g, s, font,
+                new Point(x + padX, y + (h - textSize.Height) / 2),
+                Theme.Current.BadgeKeyText,
+                TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+
+            right = x - 8;
+        }
     }
 
     private static GraphicsPath RoundedRect(Rectangle rect, int radius)
