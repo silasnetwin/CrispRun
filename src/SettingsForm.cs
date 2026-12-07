@@ -30,11 +30,11 @@ internal sealed class SettingsForm : Form
     private readonly SegmentedControl _themeSegments;
     private readonly Label _status;
     private readonly Label _marketplaceStatus;
-    private readonly ThemedButton _marketplaceManageLink;
+    private readonly LinkButton _marketplaceManageLink;
     private readonly ThemedButton _saveBtn;
     private readonly ThemedButton _cancelBtn;
-    private readonly ThemedButton _updateLink;
-    private readonly ThemedButton _uninstallLink;
+    private readonly LinkButton _updateLink;
+    private readonly LinkButton _uninstallLink;
 
     private readonly Panel _header;
     private readonly Panel _closeBtn;
@@ -157,12 +157,10 @@ internal sealed class SettingsForm : Form
             Tag = "muted"
         };
 
-        _marketplaceManageLink = new ThemedButton("Im CrispLauncher verwalten", ThemedButtonLook.Ghost)
+        _marketplaceManageLink = new LinkButton("Im CrispLauncher verwalten")
         {
-            Location = new Point(24, 346),
-            Size = new Size(190, 24),
-            Font = new Font("Segoe UI", 8.75f, FontStyle.Regular, GraphicsUnit.Point),
-            TextAlign = ContentAlignment.MiddleLeft
+            Location = new Point(24, 348),
+            Size = new Size(190, 18)
         };
         _marketplaceManageLink.Click += (_, _) => MarketplacePluginService.OpenInCrispLauncher();
 
@@ -220,11 +218,10 @@ internal sealed class SettingsForm : Form
         };
         _cancelBtn.Click += (_, _) => CancelAndClose();
 
-        _updateLink = new ThemedButton("Nach Updates suchen", ThemedButtonLook.Ghost)
+        _updateLink = new LinkButton("Nach Updates suchen")
         {
-            Location = new Point(130, 524),
-            Size = new Size(138, 24),
-            Font = new Font("Segoe UI", 8.75f, FontStyle.Regular, GraphicsUnit.Point)
+            Location = new Point(130, 528),
+            Size = new Size(138, 18)
         };
         _updateLink.Click += (_, _) =>
         {
@@ -233,11 +230,10 @@ internal sealed class SettingsForm : Form
             _ = Updater.CheckAsync(this, interactive: true);
         };
 
-        _uninstallLink = new ThemedButton("Deinstallieren", ThemedButtonLook.Ghost)
+        _uninstallLink = new LinkButton("Deinstallieren")
         {
-            Location = new Point(276, 524),
-            Size = new Size(96, 24),
-            Font = new Font("Segoe UI", 8.75f, FontStyle.Regular, GraphicsUnit.Point)
+            Location = new Point(276, 528),
+            Size = new Size(96, 18)
         };
         _uninstallLink.Click += (_, _) =>
         {
@@ -261,6 +257,14 @@ internal sealed class SettingsForm : Form
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
         ApplyTheme(_palette);
+
+        // Avoid blue selected-all text in the hotkey field on open.
+        Shown += (_, _) =>
+        {
+            ActiveControl = null;
+            _hotkeyField.Box.SelectionLength = 0;
+            _hotkeyField.Box.SelectionStart = 0;
+        };
 
         if (_marketplace != null)
         {
@@ -361,6 +365,9 @@ internal sealed class SettingsForm : Form
                     break;
                 case ThemedButton button:
                     button.ApplyPalette(palette);
+                    break;
+                case LinkButton link:
+                    link.ApplyPalette(palette);
                     break;
                 case Label label:
                     label.ForeColor = (label.Tag as string) switch
@@ -743,6 +750,48 @@ internal sealed class ThemedButton : Button
     }
 }
 
+
+internal sealed class LinkButton : Control
+{
+    private ThemePalette _palette = ThemePalette.Dark;
+    private bool _hover;
+
+    public LinkButton(string text)
+    {
+        Text = text;
+        Cursor = Cursors.Hand;
+        TabStop = false;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                 ControlStyles.ResizeRedraw | ControlStyles.UserPaint | ControlStyles.Selectable, true);
+        Font = new Font("Segoe UI", 8.75f, FontStyle.Regular, GraphicsUnit.Point);
+    }
+
+    public void ApplyPalette(ThemePalette palette)
+    {
+        _palette = palette;
+        Invalidate();
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Parent?.BackColor ?? _palette.Bg);
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+
+        bool light = Painting.IsLight(_palette.Bg);
+        var accent = light ? ColorTranslator.FromHtml("#007AFF") : ColorTranslator.FromHtml("#00E5FF");
+        var color = _hover ? Painting.Mix(accent, Painting.IsLight(accent) ? Color.Black : Color.White, 0.15f) : accent;
+
+        using var font = _hover
+            ? new Font(Font.FontFamily, Font.Size, FontStyle.Underline, Font.Unit)
+            : new Font(Font.FontFamily, Font.Size, FontStyle.Regular, Font.Unit);
+        TextRenderer.DrawText(g, Text, font, ClientRectangle, color,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+    }
+}
 internal sealed class BufferedPanel : Panel
 {
     public BufferedPanel() => DoubleBuffered = true;
