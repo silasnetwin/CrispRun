@@ -20,5 +20,6 @@
     <EmbeddedResource Include="assets\icons\google.png" LogicalName="CrispRun.Assets.Icons.google.png" />
     <EmbeddedResource Include="assets\icons\youtube.png" LogicalName="CrispRun.Assets.Icons.youtube.png" />
     <EmbeddedResource Include="assets\icons\github.png" LogicalName="CrispRun.Assets.Icons.github.png" />
+    <EmbeddedResource Include="assets\sounds\launch.wav" LogicalName="CrispRun.Assets.Sounds.launch.wav" />
   </ItemGroup>
 </Project>

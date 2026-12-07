@@ -91,6 +91,12 @@ internal sealed class LauncherForm : Form
             _debounce.Start();
         };
         _input.KeyDown += Input_KeyDown;
+        _input.KeyPress += (_, e) =>
+        {
+            // Suppress the default Windows ding on Enter/Escape in a single-line TextBox.
+            if (e.KeyChar == (char)Keys.Enter || e.KeyChar == (char)Keys.Escape)
+                e.Handled = true;
+        };
 
         Deactivate += (_, _) =>
         {
@@ -459,6 +465,7 @@ internal sealed class LauncherForm : Form
     {
         if (_results.Count == 0) return;
         var r = _results[Math.Clamp(_selectedIndex, 0, _results.Count - 1)];
+        LaunchSound.Play();
         HideLauncher();
         try
         {
