@@ -8,7 +8,7 @@
     <AssemblyName>CrispRun</AssemblyName>
     <RootNamespace>CrispRun</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.2.4</Version>
+    <Version>1.3.0</Version>
     <Product>CrispRun</Product>
     <Company>CrispRun</Company>
     <Description>Ultra-fast, lightweight Windows 11 command launcher, calculator and unit converter.</Description>
@@ -23,6 +23,7 @@
     <EmbeddedResource Include="assets\sounds\launch.wav" LogicalName="CrispRun.Assets.Sounds.launch.wav" />
   </ItemGroup>
 </Project>
+
 
 
 

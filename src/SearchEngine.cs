@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using CrispRun.Plugins;
 
 namespace CrispRun;
@@ -26,11 +27,11 @@ internal sealed class SearchEngine
         var q = query.Trim();
 
         // 1. Marketplace plugin explicit trigger (e.g. "gh silasnetwin/CrispRun", "port 3000")
-        var marketplaceExact = TryMarketplaceExact(q);
-        if (marketplaceExact != null)
+        var marketplaceDynamic = MarketplaceDynamicResults(q);
+        if (marketplaceDynamic.Count > 0)
         {
-            results.Add(marketplaceExact);
-            return results;
+            results.AddRange(marketplaceDynamic);
+            return results.Take(10).ToList();
         }
 
         // 2. Web prefix search (explicit only when prefix + space + term)
@@ -228,6 +229,109 @@ internal sealed class SearchEngine
         };
     }
 
+    private List<SearchResult> MarketplaceDynamicResults(string query)
+    {
+        var results = new List<SearchResult>();
+        if (_marketplace == null) return results;
+        var q = query.Trim();
+        var qLower = q.ToLowerInvariant();
+
+        foreach (var plugin in _marketplace.Snapshot())
+        {
+            var prefix = (plugin.TriggerPrefix ?? string.Empty).Trim();
+            var name = (plugin.Name ?? string.Empty).Trim();
+            var id = (plugin.Id ?? "").ToLowerInvariant();
+
+            bool prefixMatch = !string.IsNullOrEmpty(prefix) && (qLower.StartsWith((prefix + " ").ToLowerInvariant()) || (qLower.StartsWith(prefix.ToLowerInvariant()) && qLower.Length > prefix.Length && !char.IsLetterOrDigit(prefix[^1])));
+            bool prefixExact = !string.IsNullOrEmpty(prefix) && string.Equals(qLower, prefix.ToLowerInvariant());
+            bool nameMatch = !string.IsNullOrEmpty(name) && (name.ToLowerInvariant().Contains(qLower) || qLower.Contains(name.ToLowerInvariant()));
+
+            // direct color input (#hex or rgb(...)) should also trigger color plugin
+            bool isColorInput = (Regex.IsMatch(q, @"^#?[0-9a-fA-F]{6}\b") || Regex.IsMatch(q, @"^rgb\s*\(", RegexOptions.IgnoreCase));
+            if (id == "crisprun-color-picker" && isColorInput)
+            {
+                var conv = MarketplacePluginService.ExecuteColor(q, copyOnly: false);
+                if (!string.IsNullOrWhiteSpace(conv))
+                {
+                    results.Add(new SearchResult { Title = conv, Subtitle = "Farbe konvertieren · Enter kopiert HEX", Kind = ResultKind.MarketplacePlugin, Score = 1200, Badge = "plugin", CopyText = conv.Split('|')[0].Trim(), Execute = () => MarketplacePluginService.Execute(plugin, q) });
+                    return results;
+                }
+            }
+
+            // clean/dns/trash keywords for system cleanup plugin
+            if (id == "crisprun-system-cleanup")
+            {
+                if (qLower == "clean" || qLower == "dns" || qLower == "trash" || qLower == "flushdns" || qLower.StartsWith("clean "))
+                {
+                    results.Add(new SearchResult { Title = "DNS-Cache leeren", Subtitle = "ipconfig /flushdns ausführen", Kind = ResultKind.MarketplacePlugin, Score = 1100, Badge = "plugin", Execute = () => MarketplacePluginService.Execute(plugin, "dns") });
+                    results.Add(new SearchResult { Title = "Temp-Ordner bereinigen", Subtitle = "%TEMP% leeren", Kind = ResultKind.MarketplacePlugin, Score = 1090, Badge = "plugin", Execute = () => MarketplacePluginService.Execute(plugin, "temp") });
+                    results.Add(new SearchResult { Title = "Papierkorb leeren", Subtitle = "Windows Papierkorb leeren", Kind = ResultKind.MarketplacePlugin, Score = 1080, Badge = "plugin", Execute = () => MarketplacePluginService.Execute(plugin, "trash") });
+                    return results;
+                }
+            }
+
+            if (!prefixMatch && !prefixExact && !nameMatch) continue;
+
+            // prefix typed with term
+            if (prefixMatch)
+            {
+                var term = MarketplacePluginService.ExtractTerm(q, prefix);
+                if (id == "crisprun-port-killer")
+                {
+                    return BuildPortResults(plugin, q, term);
+                }
+                if (id == "crisprun-color-picker")
+                {
+                    var conv = MarketplacePluginService.ExecuteColor(term, copyOnly: false);
+                    if (!string.IsNullOrWhiteSpace(conv))
+                    {
+                        results.Add(new SearchResult { Title = conv, Subtitle = "HEX / RGB / HSL · Enter kopiert HEX", Kind = ResultKind.MarketplacePlugin, Score = 1200, Badge = "plugin", CopyText = conv.Split('|')[0].Trim(), Execute = () => MarketplacePluginService.Execute(plugin, q) });
+                        return results;
+                    }
+                }
+                // generic: single actionable result
+                results.Add(new SearchResult { Title = name, Subtitle = $"{plugin.Category} · {term}", Kind = ResultKind.MarketplacePlugin, Score = 1100, Badge = "plugin", CopyText = term, Execute = () => MarketplacePluginService.Execute(plugin, q) });
+                return results;
+            }
+
+            // name match or exact prefix without term: show as top result
+            if (prefixExact || nameMatch)
+            {
+                results.Add(new SearchResult { Title = name, Subtitle = $"Marketplace-Plugin · tippe \"{prefix}\" + Begriff und Enter · {plugin.Category}", Kind = ResultKind.MarketplacePlugin, Score = nameMatch ? 900 : 700, Badge = "plugin", CopyText = string.IsNullOrEmpty(prefix) ? name : prefix + " ", Execute = prefixExact ? null : () => { } });
+            }
+        }
+
+        // dedupe by title+subtitle
+        return results.GroupBy(r => r.Title + "|" + r.Subtitle).Select(g => g.First()).Take(8).ToList();
+    }
+
+    private List<SearchResult> BuildPortResults(MarketplacePlugin plugin, string query, string term)
+    {
+        var results = new List<SearchResult>();
+        var raw = (term ?? "").Trim();
+        var parts = raw.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        bool wantsKill = parts.Any(p => string.Equals(p, "kill", StringComparison.OrdinalIgnoreCase));
+        var portFilter = parts.FirstOrDefault(p => p.All(char.IsDigit));
+
+        var ports = MarketplacePluginService.GetListeningPorts();
+        if (!string.IsNullOrWhiteSpace(portFilter)) ports = ports.Where(p => p.port == portFilter).ToList();
+
+        if (ports.Count == 0)
+        {
+            results.Add(new SearchResult { Title = string.IsNullOrWhiteSpace(portFilter) ? "Keine aktiven TCP-Ports gefunden" : $"Kein Prozess auf Port {portFilter}", Subtitle = "netstat -ano", Kind = ResultKind.MarketplacePlugin, Score = 1100, Badge = "plugin", Execute = () => MarketplacePluginService.Execute(plugin, query) });
+            return results;
+        }
+
+        foreach (var p in ports.Take(8))
+        {
+            var title = $"Port {p.port}  ·  {p.name}";
+            var subtitle = wantsKill ? $"PID {p.pid} · Enter beendet Prozess" : $"PID {p.pid} · Enter kopiert / tippe 'port kill {p.port}'";
+            var portCopy = p.port;
+            results.Add(new SearchResult { Title = title, Subtitle = subtitle, Kind = ResultKind.MarketplacePlugin, Score = 1100, Badge = "plugin", CopyText = portCopy, Execute = () => MarketplacePluginService.Execute(plugin, wantsKill ? $"port kill {portCopy}" : $"port {portCopy}") });
+        }
+        return results;
+    }
+
     internal static int FuzzyScore(string query, string target)
     {
         if (string.IsNullOrEmpty(query) || string.IsNullOrEmpty(target)) return 0;
@@ -315,3 +419,6 @@ internal sealed class SearchEngine
     private static bool IsWordBoundary(char c)
         => c == ' ' || c == '-' || c == '_' || c == '.' || c == '(' || c == ')' || c == '[' || c == ']';
 }
+
+
+
