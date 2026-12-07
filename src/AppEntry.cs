@@ -9,4 +9,7 @@ internal sealed class AppEntry
     public string Kind { get; init; } = "App";
     public Bitmap? Icon { get; set; }
     public int ScoreBoost { get; set; }
+
+    private string? _lowerName;
+    public string LowerName => _lowerName ??= Name.ToLowerInvariant();
 }

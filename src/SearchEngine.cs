@@ -81,7 +81,7 @@ internal sealed class SearchEngine
         var qLower = q.ToLowerInvariant();
         foreach (var app in _index.Entries)
         {
-            int score = FuzzyScore(qLower, app.Name.ToLowerInvariant());
+            int score = FuzzyScore(qLower, app.LowerName);
             if (score <= 0) continue;
 
             // frequency boost

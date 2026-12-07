@@ -12,7 +12,6 @@ internal sealed class LauncherForm : Form
     private readonly SearchEngine _engine;
     private readonly TextBox _input;
     private readonly ResultsPanel _resultsPanel;
-    private readonly System.Windows.Forms.Timer _debounce;
     private List<SearchResult> _results = new();
     private int _selectedIndex;
     private bool _allowClose;
@@ -25,9 +24,6 @@ internal sealed class LauncherForm : Form
     private static Color Bg => Theme.Current.Bg;
     private static Color Border => Theme.Current.Border;
     private static Color InputBg => Theme.Current.Surface;
-    private static readonly Color Muted = ColorTranslator.FromHtml("#8A96A8");
-    private static readonly Color Accent = ColorTranslator.FromHtml("#4DD6E8");
-    private static readonly Color Selection = ColorTranslator.FromHtml("#232C3A");
 
     public LauncherForm(AppSettings settings, AppIndex index)
     {
@@ -81,14 +77,10 @@ internal sealed class LauncherForm : Form
         Controls.Add(_input);
         Controls.Add(_resultsPanel);
 
-        _debounce = new System.Windows.Forms.Timer { Interval = 80 };
-        _debounce.Tick += (_, _) => { _debounce.Stop(); RunSearch(); };
-
         _input.TextChanged += (_, _) =>
         {
             if (_suppressTextEvents) return;
-            _debounce.Stop();
-            _debounce.Start();
+            RunSearch(); // immediate: the index search is cheap, no debounce lag
         };
         _input.KeyDown += Input_KeyDown;
         _input.KeyPress += (_, e) =>
@@ -172,39 +164,6 @@ internal sealed class LauncherForm : Form
             g.DrawLine(sepPen, 12, 71, Width - 12, 71);
         }
 
-        // keycap badges for active result
-        if (_results.Count > 0)
-        {
-            DrawKeycaps(g);
-        }
-    }
-
-    private void DrawKeycaps(Graphics g)
-    {
-        var labels = new[] { "Tab ⇥", "Enter ↵" };
-        using var font = new Font("Segoe UI", 8.25f, FontStyle.Regular, GraphicsUnit.Point);
-        using var textBrush = new SolidBrush(Theme.Current.BadgeKeyText);
-        using var fill = new SolidBrush(Theme.Current.BadgeKeyBg);
-        using var border = new Pen(Theme.Current.BadgeKeyBorder, 1);
-
-        int right = Width - 14;
-        int y = 24;
-        for (int i = labels.Length - 1; i >= 0; i--)
-        {
-            var s = labels[i];
-            var size = g.MeasureString(s, font);
-            int w = (int)size.Width + 14;
-            int h = 24;
-            int x = right - w;
-            var rect = new Rectangle(x, y, w, h);
-            using (var path = RoundedRect(rect, 6))
-            {
-                g.FillPath(fill, path);
-                g.DrawPath(border, path);
-            }
-            g.DrawString(s, font, textBrush, x + 7, y + 4);
-            right = x - 8;
-        }
     }
 
     private static GraphicsPath RoundedRect(Rectangle rect, int radius)
@@ -260,7 +219,6 @@ internal sealed class LauncherForm : Form
     public void HideLauncher()
     {
         if (!Visible && _mouseHook == IntPtr.Zero) return;
-        _debounce.Stop();
         UninstallMouseHook();
         if (Visible) Hide();
         _suppressTextEvents = true;
@@ -412,14 +370,9 @@ internal sealed class LauncherForm : Form
                     _suppressTextEvents = false;
 
                     // For calculator/converter results, keep the result visible (no re-search noise)
-                    if (r.Kind == ResultKind.Calculator || r.Kind == ResultKind.Converter)
-                    {
-                        _debounce.Stop();
-                    }
-                    else
+                    if (r.Kind != ResultKind.Calculator && r.Kind != ResultKind.Converter)
                     {
                         // Re-run search so the completed text filters further
-                        _debounce.Stop();
                         RunSearch();
                     }
                 }

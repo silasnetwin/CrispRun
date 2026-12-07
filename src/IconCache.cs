@@ -10,11 +10,39 @@ internal static class IconCache
     private static readonly ConcurrentDictionary<string, Bitmap?> _cache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Bitmap _fallback = CreateFallback();
 
-    public static Bitmap Get(string path)
+    private static readonly HashSet<string> _loading = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Raised (on a background thread) after an icon finished loading.</summary>
+    public static event Action<string>? IconLoaded;
+
+    /// <summary>Returns the icon immediately if cached; otherwise starts a background load and returns null.</summary>
+    public static Bitmap? Get(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) return _fallback;
-        return _cache.GetOrAdd(path, key =>
+        if (_cache.TryGetValue(path, out var cached)) return cached;
+        QueueLoad(path);
+        return null;
+    }
+
+    private static void QueueLoad(string path)
+    {
+        lock (_loading)
         {
+            if (!_loading.Add(path)) return;
+        }
+
+        _ = Task.Run(() =>
+        {
+            Bitmap? bmp = null;
+            try { bmp = Load(path); } catch { }
+            _cache[path] = bmp;
+            lock (_loading) _loading.Remove(path);
+            try { IconLoaded?.Invoke(path); } catch { }
+        });
+    }
+
+    private static Bitmap? Load(string key)
+    {
             try
             {
                 // 1) Best quality: shell image factory (works for files, lnk, shell:AppsFolder, UWP)
@@ -56,7 +84,6 @@ internal static class IconCache
             }
             catch { }
             return null;
-        }) ?? _fallback;
     }
 
     private static Bitmap? TryShellImageFactory(string path, int size)

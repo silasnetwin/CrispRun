@@ -31,6 +31,26 @@ internal sealed class ResultsPanel : Control
                  ControlStyles.UserPaint, true);
         BackColor = Bg;
         Cursor = Cursors.Hand;
+        IconCache.IconLoaded += OnIconLoaded;
+    }
+
+    private void OnIconLoaded(string path)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        try
+        {
+            if (InvokeRequired)
+                BeginInvoke((Action)Invalidate);
+            else
+                Invalidate();
+        }
+        catch { }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) IconCache.IconLoaded -= OnIconLoaded;
+        base.Dispose(disposing);
     }
 
     public void ApplyTheme()
