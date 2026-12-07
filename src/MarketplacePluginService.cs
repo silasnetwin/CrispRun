@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
@@ -124,6 +124,22 @@ internal sealed class MarketplacePluginService : IDisposable
         var id = (plugin.Id ?? "").ToLowerInvariant();
 
         // Handle special curated plugins first
+        if (id == "crisprun-clipboard-history")
+        {
+            var items = ClipboardHistoryService.Search(term);
+            var first = items.FirstOrDefault();
+            if (first != null) { ClipboardHistoryService.CopyAndPaste(first.Text); }
+            else ShowToast("Clipboard-Verlauf ist leer.");
+            return;
+        }
+        if (id == "crisprun-process-manager")
+        {
+            var t = (term ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(t)) { ShowToast("Tippe: kill <prozessname>"); return; }
+            var (_, message) = ProcessManagerService.KillByName(t);
+            ShowToast(message);
+            return;
+        }
         if (id == "crisprun-github-quick-open")
         {
             var q = term.Trim();
@@ -494,6 +510,7 @@ internal sealed class MarketplacePluginService : IDisposable
         catch (Exception ex) { Program.Log(ex); }
     }
 
+    public static void ShowToastPublic(string message) => ShowToast(message);
     private static void ShowToast(string message)
     {
         try

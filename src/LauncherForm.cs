@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using CrispRun.Plugins;
@@ -25,6 +25,7 @@ internal sealed class LauncherForm : Form
     private IntPtr _mouseHook = IntPtr.Zero;
     private NativeMethods.LowLevelMouseProc? _mouseHookProc;
     private string _pendingSearchQuery = string.Empty;
+    private bool _clipboardListenerRegistered;
 
     private static Color Bg => Theme.Current.Bg;
     private static Color Border => Theme.Current.Border;
@@ -151,6 +152,13 @@ internal sealed class LauncherForm : Form
     {
         base.OnHandleCreated(e);
         NativeMethods.ApplyDarkRoundCorners(Handle);
+        TryRegisterClipboardListener();
+    }
+
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        TryUnregisterClipboardListener();
+        base.OnHandleDestroyed(e);
     }
 
     protected override void OnShown(EventArgs e)
@@ -680,12 +688,48 @@ internal sealed class LauncherForm : Form
 
     public event Action? SettingsApplied;
 
+
+    private void TryRegisterClipboardListener()
+    {
+        try
+        {
+            if (_clipboardListenerRegistered || !IsHandleCreated) return;
+            if (NativeMethods.AddClipboardFormatListener(Handle))
+                _clipboardListenerRegistered = true;
+        }
+        catch { }
+    }
+
+    private void TryUnregisterClipboardListener()
+    {
+        try
+        {
+            if (!_clipboardListenerRegistered || !IsHandleCreated) return;
+            NativeMethods.RemoveClipboardFormatListener(Handle);
+            _clipboardListenerRegistered = false;
+        }
+        catch { }
+    }
+
     protected override void WndProc(ref Message m)
     {
         const int WM_SYSCOMMAND = 0x0112;
         const int SC_KEYMENU = 0xF100;
         const int WM_ACTIVATE = 0x0006;
         const int WA_INACTIVE = 0;
+
+        if (m.Msg == NativeMethods.WM_CLIPBOARDUPDATE)
+        {
+            try
+            {
+                _marketplace.EnsureLoaded();
+                if (_marketplace.Snapshot().Any(p => string.Equals(p.Id, "crisprun-clipboard-history", StringComparison.OrdinalIgnoreCase)))
+                    ClipboardHistoryService.CaptureFromClipboard();
+            }
+            catch { }
+            base.WndProc(ref m);
+            return;
+        }
 
         if (m.Msg == WM_SYSCOMMAND)
         {
