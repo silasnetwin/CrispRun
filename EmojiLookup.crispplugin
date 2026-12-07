@@ -1,0 +1,12 @@
+{
+  "id": "crisprun-emoji-lookup",
+  "name": "Emoji Lookup",
+  "targetApp": "CrispRun",
+  "version": "1.0.0",
+  "author": "silasnetwin",
+  "category": "Productivity",
+  "entryType": "builtin",
+  "triggerPrefix": "emoji",
+  "description": "Search and copy emojis quickly from the launcher. Use 'emoji <query>' or ':<query>' (e.g. 'emoji heart', ':fire') to find and copy emojis.",
+  "scriptOrPayload": ""
+}
