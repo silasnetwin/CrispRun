@@ -75,13 +75,17 @@ internal static class EmojiPlugin
         string term;
 
         // Trigger: "emoji ..." or ":..."
-        if (q.StartsWith("emoji ", StringComparison.OrdinalIgnoreCase))
+        if (q.Equals("emoji", StringComparison.OrdinalIgnoreCase))
+        {
+            term = string.Empty;
+        }
+        else if (q.StartsWith("emoji ", StringComparison.OrdinalIgnoreCase))
         {
             term = q.Substring(6).Trim();
         }
-        else if (q.StartsWith(":", StringComparison.Ordinal) && q.Length > 1)
+        else if (q.StartsWith(":", StringComparison.Ordinal))
         {
-            term = q.Substring(1).Trim();
+            term = q.Length > 1 ? q.Substring(1).Trim() : string.Empty;
         }
         else
         {
