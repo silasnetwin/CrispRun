@@ -29,11 +29,24 @@ internal sealed class MarketplacePluginService : IDisposable
     private FileSystemWatcher? _watcher;
     private System.Threading.Timer? _debounce;
     private readonly SynchronizationContext? _sync;
+    private volatile bool _initialized;
 
     public event Action? Changed;
     public MarketplacePluginService()
     {
         _sync = SynchronizationContext.Current;
+        // Lazy: load/watch on first EnsureLoaded() (search window open).
+    }
+
+    /// <summary>Loads plugins and starts watcher once. Safe to call multiple times.</summary>
+    public void EnsureLoaded()
+    {
+        if (_initialized) return;
+        lock (_gate)
+        {
+            if (_initialized) return;
+            _initialized = true;
+        }
         Reload();
         TryStartWatcher();
     }

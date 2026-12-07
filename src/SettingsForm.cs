@@ -391,9 +391,8 @@ internal sealed class SettingsForm : Form
                 label.ForeColor = label.Font.Size >= 12f ? palette.Text : palette.Muted;
         }
 
-        ResumeLayout();
+        ResumeLayout(true);
         Invalidate(true);
-        Update();
     }
 
     private static IEnumerable<Control> AllControls(Control parent)
@@ -639,6 +638,7 @@ internal sealed class RoundedField : Panel
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        g.Clear(Parent?.BackColor ?? _palette.Bg);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var rect = new Rectangle(0, 0, Width - 1, Height - 1);
         using var path = Painting.Rounded(rect, 8);
@@ -675,6 +675,8 @@ internal sealed class ThemedButton : Button
         _look = look;
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
+        FlatAppearance.MouseOverBackColor = Color.Transparent;
+        FlatAppearance.MouseDownBackColor = Color.Transparent;
         Cursor = Cursors.Hand;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                  ControlStyles.ResizeRedraw | ControlStyles.UserPaint | ControlStyles.Selectable, true);
@@ -684,6 +686,7 @@ internal sealed class ThemedButton : Button
     public void ApplyPalette(ThemePalette palette)
     {
         _palette = palette;
+        BackColor = palette.Bg;
         Invalidate();
     }
 
@@ -697,6 +700,7 @@ internal sealed class ThemedButton : Button
     protected override void OnPaint(PaintEventArgs pevent)
     {
         var g = pevent.Graphics;
+        g.Clear(Parent?.BackColor ?? _palette.Bg);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
@@ -811,15 +815,37 @@ internal sealed class ToggleSwitch : Control
 {
     private ThemePalette _palette = ThemePalette.Dark;
     private bool _hover;
+    private bool _isOn;
+    private float _t;
+    private readonly System.Windows.Forms.Timer _anim;
 
-    public bool IsOn;
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool IsOn
+    {
+        get => _isOn;
+        set
+        {
+            _isOn = value;
+            _t = value ? 1f : 0f;
+            _anim.Stop();
+            Invalidate();
+        }
+    }
 
     public ToggleSwitch()
     {
-        Size = new Size(40, 22);
+        Size = new Size(44, 24);
         Cursor = Cursors.Hand;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                  ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+        _anim = new System.Windows.Forms.Timer { Interval = 15 };
+        _anim.Tick += (_, _) => Animate();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _anim.Dispose();
+        base.Dispose(disposing);
     }
 
     public void ApplyPalette(ThemePalette palette)
@@ -828,27 +854,65 @@ internal sealed class ToggleSwitch : Control
         Invalidate();
     }
 
-    protected override void OnClick(EventArgs e) { IsOn = !IsOn; Invalidate(); base.OnClick(e); }
+    private void Animate()
+    {
+        float target = _isOn ? 1f : 0f;
+        float step = 0.18f;
+        float next = _t + Math.Sign(target - _t) * step;
+        if ((target - _t) * (target - next) <= 0f || Math.Abs(target - next) < 0.01f)
+        {
+            _t = target;
+            _anim.Stop();
+        }
+        else
+        {
+            _t = next;
+        }
+        Invalidate();
+    }
+
+    protected override void OnClick(EventArgs e)
+    {
+        _isOn = !_isOn;
+        _anim.Start();
+        base.OnClick(e);
+    }
+
     protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        g.Clear(Parent?.BackColor ?? _palette.Bg);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        var track = new Rectangle(0, (Height - 22) / 2, 40, 22);
-        using var path = Painting.Rounded(track, 11);
 
-        Color trackColor = IsOn
-            ? _palette.Accent
-            : (_hover ? Painting.Mix(_palette.Border, _palette.Muted, 0.3f) : Painting.Mix(_palette.Border, _palette.Muted, 0.15f));
+        // Inset track so rounded edges are never clipped.
+        var track = new Rectangle(1, (Height - 20) / 2, Width - 3, 20);
+        using var path = Painting.Rounded(track, 10);
+
+        // Smooth color blend based on animated position.
+        var offColor = _hover ? Painting.Mix(_palette.Border, _palette.Muted, 0.35f) : Painting.Mix(_palette.Border, _palette.Muted, 0.15f);
+        var onColor = _palette.Accent;
+        var trackColor = Painting.Mix(offColor, onColor, EaseOut(_t));
         using (var brush = new SolidBrush(trackColor)) g.FillPath(brush, path);
 
-        int knob = 16;
-        int knobX = IsOn ? track.Right - knob - 3 : track.X + 3;
-        int knobY = track.Y + (track.Height - knob) / 2;
-        using var knobBrush = new SolidBrush(Color.White);
-        g.FillEllipse(knobBrush, knobX, knobY, knob, knob);
+        int knob = 14;
+        float xOff = track.X + 3;
+        float xOn = track.Right - knob - 3;
+        float knobX = xOff + (xOn - xOff) * EaseOut(_t);
+        float knobY = track.Y + (track.Height - knob) / 2f;
+
+        using (var shadow = new SolidBrush(Color.FromArgb(40, 0, 0, 0)))
+            g.FillEllipse(shadow, knobX, knobY + 1f, knob, knob);
+        using (var knobBrush = new SolidBrush(Color.White))
+            g.FillEllipse(knobBrush, knobX, knobY, knob, knob);
+    }
+
+    private static float EaseOut(float t)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        return 1f - (1f - t) * (1f - t);
     }
 }
 
@@ -857,8 +921,24 @@ internal sealed class SegmentedControl : Control
     private readonly string[] _items;
     private ThemePalette _palette = ThemePalette.Dark;
     private int _hoverIndex = -1;
+    private Font _boldFont;
+    private float _animIndex;
+    private int _targetIndex;
+    private readonly System.Windows.Forms.Timer _anim;
 
-    public int SelectedIndex;
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public int SelectedIndex
+    {
+        get => _targetIndex;
+        set
+        {
+            _targetIndex = Math.Clamp(value, 0, Math.Max(0, _items.Length - 1));
+            _animIndex = _targetIndex;
+            _anim.Stop();
+            Invalidate();
+        }
+    }
+
     public event Action? SelectionChanged;
 
     public SegmentedControl(string[] items)
@@ -869,11 +949,46 @@ internal sealed class SegmentedControl : Control
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                  ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
         Font = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point);
+        _boldFont = new Font(Font, FontStyle.Bold);
+        _anim = new System.Windows.Forms.Timer { Interval = 15 };
+        _anim.Tick += (_, _) => Animate();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _anim.Dispose();
+            _boldFont.Dispose();
+        }
+        base.Dispose(disposing);
     }
 
     public void ApplyPalette(ThemePalette palette)
     {
         _palette = palette;
+        Invalidate();
+    }
+
+    private void Animate()
+    {
+        float diff = _targetIndex - _animIndex;
+        if (Math.Abs(diff) < 0.01f)
+        {
+            _animIndex = _targetIndex;
+            _anim.Stop();
+            Invalidate();
+            return;
+        }
+
+        float step = diff * 0.28f;
+        if (Math.Abs(step) < 0.02f) step = Math.Sign(diff) * 0.02f;
+        _animIndex += step;
+        if (Math.Abs(_targetIndex - _animIndex) < 0.01f)
+        {
+            _animIndex = _targetIndex;
+            _anim.Stop();
+        }
         Invalidate();
     }
 
@@ -896,15 +1011,16 @@ internal sealed class SegmentedControl : Control
     {
         base.OnMouseDown(e);
         int index = Math.Clamp(e.X * _items.Length / Math.Max(1, Width), 0, _items.Length - 1);
-        if (index == SelectedIndex) return;
-        SelectedIndex = index;
-        Invalidate();
+        if (index == _targetIndex) return;
+        _targetIndex = index;
+        _anim.Start();
         SelectionChanged?.Invoke();
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        g.Clear(Parent?.BackColor ?? _palette.Bg);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
@@ -912,36 +1028,42 @@ internal sealed class SegmentedControl : Control
         var accent = light ? ColorTranslator.FromHtml("#007AFF") : ColorTranslator.FromHtml("#00E5FF");
         var activeText = light ? Color.White : ColorTranslator.FromHtml("#091017");
 
-        var track = new Rectangle(0, 0, Width - 1, Height - 1);
+        var track = new Rectangle(1, 1, Width - 3, Height - 3);
         using (var trackPath = Painting.Rounded(track, 8))
         using (var trackBrush = new SolidBrush(_palette.Selection))
             g.FillPath(trackBrush, trackPath);
 
-        int segWidth = Width / _items.Length;
+        int segWidth = (Width - 2) / _items.Length;
+        float pillX = 1 + _animIndex * segWidth + 3;
+        var pill = new RectangleF(pillX, 4, segWidth - 6, Height - 9);
+        using (var selPath = Painting.Rounded(Rectangle.Round(pill), 6))
+        using (var selBrush = new SolidBrush(accent))
+            g.FillPath(selBrush, selPath);
+
         for (int i = 0; i < _items.Length; i++)
         {
-            var seg = new Rectangle(i * segWidth + 3, 3, segWidth - 6, Height - 7);
-            bool selected = i == SelectedIndex;
+            var seg = new Rectangle(1 + i * segWidth, 1, segWidth, Height - 3);
+            bool selected = i == _targetIndex;
 
-            if (selected)
+            if (!selected && i == _hoverIndex)
             {
-                using var selPath = Painting.Rounded(seg, 6);
-                using var selBrush = new SolidBrush(accent);
-                g.FillPath(selBrush, selPath);
-            }
-            else if (i == _hoverIndex)
-            {
-                using var hoverPath = Painting.Rounded(seg, 6);
+                var hoverRect = new Rectangle(seg.X + 3, 4, seg.Width - 6, Height - 9);
+                using var hoverPath = Painting.Rounded(hoverRect, 6);
                 using var hoverBrush = new SolidBrush(Color.FromArgb(28, _palette.Text));
                 g.FillPath(hoverBrush, hoverPath);
             }
 
-            var textColor = selected ? activeText : _palette.Muted;
-            using var font = selected
-                ? new Font(Font.FontFamily, Font.Size, FontStyle.Bold, Font.Unit)
-                : new Font(Font.FontFamily, Font.Size, FontStyle.Regular, Font.Unit);
-            TextRenderer.DrawText(g, _items[i], font, seg, textColor,
+            float dist = Math.Abs(_animIndex - i);
+            float t = Math.Clamp(1f - dist, 0f, 1f);
+            var textColor = Painting.Mix(_palette.Muted, activeText, EaseOut(t));
+            TextRenderer.DrawText(g, _items[i], selected ? _boldFont : Font, seg, textColor,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
         }
+    }
+
+    private static float EaseOut(float t)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        return 1f - (1f - t) * (1f - t);
     }
 }

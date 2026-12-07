@@ -13,6 +13,7 @@ internal sealed class LauncherForm : Form
     private readonly MarketplacePluginService _marketplace;
     private readonly TextBox _input;
     private readonly ResultsPanel _resultsPanel;
+    private readonly System.Windows.Forms.Timer _searchDebounce;
     private List<SearchResult> _results = new();
     private int _selectedIndex;
     private bool _allowClose;
@@ -21,6 +22,7 @@ internal sealed class LauncherForm : Form
     private DateTime _shownAt = DateTime.MinValue;
     private IntPtr _mouseHook = IntPtr.Zero;
     private NativeMethods.LowLevelMouseProc? _mouseHookProc;
+    private string _pendingSearchQuery = string.Empty;
 
     private static Color Bg => Theme.Current.Bg;
     private static Color Border => Theme.Current.Border;
@@ -79,10 +81,24 @@ internal sealed class LauncherForm : Form
         Controls.Add(_input);
         Controls.Add(_resultsPanel);
 
+        _searchDebounce = new System.Windows.Forms.Timer { Interval = 250 };
+        _searchDebounce.Tick += (_, _) => { _searchDebounce.Stop(); RunSearchNow(_pendingSearchQuery); };
+
         _input.TextChanged += (_, _) =>
         {
             if (_suppressTextEvents) return;
-            RunSearch(); // immediate: the index search is cheap, no debounce lag
+            var q = _input.Text;
+            if (IsExpensiveQuery(q))
+            {
+                _pendingSearchQuery = q;
+                _searchDebounce.Stop();
+                _searchDebounce.Start();
+            }
+            else
+            {
+                _searchDebounce.Stop();
+                RunSearchNow(q);
+            }
         };
         _input.KeyDown += Input_KeyDown;
         _input.KeyPress += (_, e) =>
@@ -233,6 +249,7 @@ internal sealed class LauncherForm : Form
     public void ShowLauncher()
     {
         _shownAt = DateTime.UtcNow;
+        _marketplace.EnsureLoaded();
         PositionOnActiveMonitor();
         _suppressTextEvents = true;
         _input.Text = string.Empty;
@@ -264,13 +281,32 @@ internal sealed class LauncherForm : Form
     public void HideLauncher()
     {
         if (!Visible && _mouseHook == IntPtr.Zero) return;
+        _searchDebounce.Stop();
         UninstallMouseHook();
         if (Visible) Hide();
         _suppressTextEvents = true;
         _input.Text = string.Empty;
         _suppressTextEvents = false;
         _results.Clear();
+        IconCache.Clear();
         UpdateResultsUI();
+        ScheduleMemoryTrim();
+    }
+
+    private void ScheduleMemoryTrim()
+    {
+        _ = Task.Delay(250).ContinueWith(_ =>
+        {
+            try
+            {
+                if (IsDisposed || Visible) return;
+                GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+                GC.WaitForPendingFinalizers();
+                GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+                NativeMethods.TrimWorkingSet();
+            }
+            catch { }
+        }, TaskScheduler.Default);
     }
 
     private void PositionOnActiveMonitor()
@@ -289,9 +325,19 @@ internal sealed class LauncherForm : Form
         _resultsPanel.Width = Width - 2;
     }
 
-    private void RunSearch()
+    private static bool IsExpensiveQuery(string query)
     {
-        var query = _input.Text;
+        if (string.IsNullOrWhiteSpace(query)) return false;
+        var q = query.TrimStart();
+        // Port killer plugin runs netstat: debounce while typing "port ..."
+        return q.StartsWith("port ", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void RunSearch() => RunSearchNow(_input.Text);
+
+    private void RunSearchNow(string query)
+    {
+        if (IsDisposed) return;
         if (string.IsNullOrWhiteSpace(query))
         {
             _results = new List<SearchResult>();
@@ -300,7 +346,7 @@ internal sealed class LauncherForm : Form
             return;
         }
 
-        // Run on background to avoid blocking on currency fetch
+        // Run on background to avoid blocking on currency fetch / netstat
         Task.Run(() =>
         {
             List<SearchResult> found;
@@ -575,6 +621,8 @@ internal sealed class LauncherForm : Form
             HideLauncher();
             return;
         }
+        _searchDebounce.Stop();
+        _searchDebounce.Dispose();
         UninstallMouseHook();
         base.OnFormClosing(e);
     }
@@ -585,6 +633,7 @@ internal sealed class LauncherForm : Form
 
     public void OpenSettingsRequested()
     {
+        _marketplace.EnsureLoaded();
         if (_settingsForm is { IsDisposed: false })
         {
             if (_settingsForm.WindowState == FormWindowState.Minimized)

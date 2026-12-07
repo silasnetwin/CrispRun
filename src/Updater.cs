@@ -10,7 +10,8 @@ internal sealed record ReleaseInfo(Version Version, string Tag, string? Download
 internal static class Updater
 {
     private const string Repo = "silasnetwin/CrispRun";
-    private static readonly HttpClient Http = CreateClient();
+    private static readonly Lazy<HttpClient> HttpLazy = new(CreateClient);
+    private static HttpClient Http => HttpLazy.Value;
 
     public static Version CurrentVersion { get; } = GetCurrentVersion();
 

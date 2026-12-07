@@ -7,7 +7,8 @@ namespace CrispRun.Plugins;
 
 internal static class ConverterPlugin
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(4) };
+    private static HttpClient? _http;
+    private static HttpClient Http => _http ??= new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
     private static readonly Regex Pattern = new(
         @"^\s*(?<amount>-?\d+(?:[\.,]\d+)?)\s*(?<from>[a-zA-Z°]+(?:\s?[a-zA-Z]+)?)\s+(?:in|to|as)\s+(?<to>[a-zA-Z°]+(?:\s?[a-zA-Z]+)?)\s*$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);

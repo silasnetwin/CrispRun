@@ -7,10 +7,14 @@ namespace CrispRun;
 
 internal static class IconCache
 {
-    private static readonly ConcurrentDictionary<string, Bitmap?> _cache = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Bitmap _fallback = CreateFallback();
+    private const int MaxEntries = 40;
 
+    private static readonly Dictionary<string, Bitmap?> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly LinkedList<string> _lru = new();
+    private static readonly object _lock = new();
     private static readonly HashSet<string> _loading = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Bitmap _fallback = CreateFallback();
+    private static long _generation;
 
     /// <summary>Raised (on a background thread) after an icon finished loading.</summary>
     public static event Action<string>? IconLoaded;
@@ -19,26 +23,120 @@ internal static class IconCache
     public static Bitmap? Get(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) return _fallback;
-        if (_cache.TryGetValue(path, out var cached)) return cached;
+
+        lock (_lock)
+        {
+            if (_cache.TryGetValue(path, out var cached))
+            {
+                Touch(path);
+                return cached ?? _fallback;
+            }
+        }
+
         QueueLoad(path);
         return null;
     }
 
+    /// <summary>Clears all cached icons and disposes bitmaps. Keeps the fallback.</summary>
+    public static void Clear()
+    {
+        List<Bitmap?> toDispose;
+        lock (_lock)
+        {
+            _generation++;
+            toDispose = new List<Bitmap?>(_cache.Count);
+            foreach (var bmp in _cache.Values)
+            {
+                if (bmp != null && !ReferenceEquals(bmp, _fallback))
+                    toDispose.Add(bmp);
+            }
+            _cache.Clear();
+            _lru.Clear();
+            _loading.Clear();
+        }
+
+        foreach (var bmp in toDispose)
+        {
+            try { bmp?.Dispose(); } catch { }
+        }
+    }
+
     private static void QueueLoad(string path)
     {
-        lock (_loading)
+        long gen;
+        lock (_lock)
         {
+            if (_cache.ContainsKey(path)) return;
             if (!_loading.Add(path)) return;
+            gen = _generation;
         }
 
         _ = Task.Run(() =>
         {
             Bitmap? bmp = null;
             try { bmp = Load(path); } catch { }
-            _cache[path] = bmp;
-            lock (_loading) _loading.Remove(path);
-            try { IconLoaded?.Invoke(path); } catch { }
+
+            bool loaded = false;
+            lock (_lock)
+            {
+                _loading.Remove(path);
+                // If cache was cleared while loading, drop the result to keep tray idle lean.
+                if (gen != _generation)
+                {
+                    try { bmp?.Dispose(); } catch { }
+                    return;
+                }
+
+                if (!_cache.ContainsKey(path))
+                {
+                    _cache[path] = bmp;
+                    _lru.AddFirst(path);
+                    TrimLocked();
+                    loaded = true;
+                }
+                else
+                {
+                    try { bmp?.Dispose(); } catch { }
+                }
+            }
+
+            if (loaded)
+            {
+                try { IconLoaded?.Invoke(path); } catch { }
+            }
         });
+    }
+
+    private static void Touch(string path)
+    {
+        // Move key to front (MRU). Linear scan is fine for <= 40 items.
+        var node = _lru.Find(path);
+        if (node != null && node != _lru.First)
+        {
+            _lru.Remove(node);
+            _lru.AddFirst(node);
+        }
+        else if (node == null)
+        {
+            _lru.AddFirst(path);
+        }
+    }
+
+    private static void TrimLocked()
+    {
+        while (_cache.Count > MaxEntries && _lru.Last != null)
+        {
+            var key = _lru.Last.Value;
+            _lru.RemoveLast();
+            if (_cache.TryGetValue(key, out var bmp))
+            {
+                _cache.Remove(key);
+                if (bmp != null && !ReferenceEquals(bmp, _fallback))
+                {
+                    try { bmp.Dispose(); } catch { }
+                }
+            }
+        }
     }
 
     private static Bitmap? Load(string key)
@@ -437,6 +535,3 @@ internal static class IconCache
     [DllImport("user32.dll")]
     private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
 }
-
-// Alias for DestroyIconPInvoke used above (keeps code explicit)
-internal static partial class IconCacheCompat { }

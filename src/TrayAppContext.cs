@@ -13,7 +13,9 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly HotkeyManager _hotkey;
     private readonly EventWaitHandle _showEvent;
     private readonly SynchronizationContext? _sync;
-    private readonly System.Threading.Timer _eventPoll;
+    private readonly Thread _showSignalThread;
+    private readonly ManualResetEventSlim _stopEvent = new(false);
+    private volatile bool _disposing;
     private readonly Form _menuOwner;
 
     public TrayAppContext(AppSettings settings, EventWaitHandle showEvent)
@@ -56,18 +58,9 @@ internal sealed class TrayAppContext : ApplicationContext
         };
         _tray.DoubleClick += (_, _) => ToggleLauncher();
 
-        // Poll the named event to show window from second instance
-        _eventPoll = new System.Threading.Timer(_ =>
-        {
-            try
-            {
-                if (_showEvent.WaitOne(0))
-                {
-                    _sync?.Post(_ => ShowLauncher(), null);
-                }
-            }
-            catch { }
-        }, null, 200, 200);
+        // Wait for second-instance show signal without polling/timers.
+        _showSignalThread = new Thread(ShowSignalLoop) { IsBackground = true, Name = "CrispRun.ShowSignal" };
+        _showSignalThread.Start();
 
         // Hook WndProc for hotkey via a message filter
         Application.AddMessageFilter(new HotkeyMessageFilter(_launcher.Handle, () => ToggleLauncher()));
@@ -86,6 +79,21 @@ internal sealed class TrayAppContext : ApplicationContext
         ApplyAutostart(_settings.Autostart);
 
         // Prewarm: keep form ready but hidden
+    }
+
+    private void ShowSignalLoop()
+    {
+        try
+        {
+            var handles = new WaitHandle[] { _showEvent, _stopEvent.WaitHandle };
+            while (!_disposing)
+            {
+                int idx = WaitHandle.WaitAny(handles);
+                if (idx != 0 || _disposing) break;
+                _sync?.Post(_ => ShowLauncher(), null);
+            }
+        }
+        catch { }
     }
 
     private void ShowNativeMenu()
@@ -232,9 +240,10 @@ internal sealed class TrayAppContext : ApplicationContext
 
     private void ExitApp()
     {
+        _disposing = true;
+        try { _stopEvent.Set(); } catch { }
         _tray.Visible = false;
         _hotkey.Dispose();
-        _eventPoll.Dispose();
         _marketplace.Dispose();
         _launcher.AllowClose();
         _launcher.Close();
@@ -247,12 +256,15 @@ internal sealed class TrayAppContext : ApplicationContext
     {
         if (disposing)
         {
+            if (_disposing) return;
+            _disposing = true;
+            try { _stopEvent.Set(); } catch { }
             _tray.Visible = false;
             _tray.Dispose();
             _hotkey.Dispose();
-            _eventPoll.Dispose();
             _marketplace.Dispose();
             _menuOwner.Dispose();
+            _stopEvent.Dispose();
         }
         base.Dispose(disposing);
     }
