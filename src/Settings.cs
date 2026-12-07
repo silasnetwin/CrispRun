@@ -6,6 +6,7 @@ namespace CrispRun;
 internal sealed class AppSettings
 {
     public string Hotkey { get; set; } = "Ctrl+Space";
+    public string ThemeMode { get; set; } = "Dark";
     public bool Autostart { get; set; } = true;
     public string SearchEnginePrefix { get; set; } = "g";
     public string YouTubePrefix { get; set; } = "yt";

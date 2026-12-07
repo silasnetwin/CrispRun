@@ -8,14 +8,15 @@ internal sealed class SettingsForm : Form
     private readonly TextBox _googleBox;
     private readonly TextBox _ytBox;
     private readonly TextBox _ghBox;
+    private readonly ComboBox _themeBox;
     private readonly Label _status;
 
-    private static readonly Color Bg = Color.FromArgb(20, 24, 32);
-    private static readonly Color Panel = Color.FromArgb(30, 38, 50);
-    private static readonly Color Border = Color.FromArgb(42, 52, 71);
-    private static readonly Color TextColor = Color.FromArgb(235, 240, 245);
-    private static readonly Color Muted = Color.FromArgb(150, 160, 175);
-    private static readonly Color Accent = Color.FromArgb(77, 214, 232);
+    private static Color Bg => Theme.Current.Bg;
+    private static Color Panel => Theme.Current.Selection; // subtle panel surface
+    private static Color Border => Theme.Current.Border;
+    private static Color TextColor => Theme.Current.Text;
+    private static Color Muted => Theme.Current.Muted;
+    private static Color Accent => Theme.Current.Accent;
 
     public SettingsForm(AppSettings settings)
     {
@@ -29,7 +30,7 @@ internal sealed class SettingsForm : Form
         MinimizeBox = false;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(480, 420);
+        ClientSize = new Size(480, 470);
         Font = new Font("Segoe UI", 9.5f, FontStyle.Regular, GraphicsUnit.Point);
 
         var title = new Label
@@ -82,18 +83,40 @@ internal sealed class SettingsForm : Form
             Location = new Point(24, y)
         };
 
+        y += 38;
+        var themeLabel = new Label
+        {
+            Text = "Appearance",
+            ForeColor = Muted,
+            AutoSize = true,
+            Location = new Point(24, y)
+        };
+        _themeBox = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Location = new Point(180, y - 3),
+            Width = 260,
+            BackColor = Panel,
+            ForeColor = TextColor,
+            FlatStyle = FlatStyle.Flat
+        };
+        _themeBox.Items.AddRange(new object[] { "Dark", "Light", "System" });
+        _themeBox.SelectedItem = NormalizeThemeMode(_settings.ThemeMode);
+        Controls.Add(themeLabel);
+        Controls.Add(_themeBox);
+
         _status = new Label
         {
             Text = "",
             ForeColor = Accent,
             AutoSize = true,
-            Location = new Point(24, y + 36)
+            Location = new Point(24, y + 40)
         };
 
-        var save = MakeButton("Save", 264, 370);
+        var save = MakeButton("Save", 264, 420);
         save.Click += (_, _) => SaveSettings();
 
-        var cancel = MakeButton("Cancel", 372, 370);
+        var cancel = MakeButton("Cancel", 372, 420);
         cancel.Click += (_, _) => Close();
 
         Controls.AddRange([title, subtitle, hint, _autostartBox, _status, save, cancel]);
@@ -200,6 +223,7 @@ internal sealed class SettingsForm : Form
         _settings.YouTubePrefix = SanitizePrefix(_ytBox.Text, "yt");
         _settings.GitHubPrefix = SanitizePrefix(_ghBox.Text, "gh");
         _settings.Autostart = _autostartBox.Checked;
+        _settings.ThemeMode = _themeBox.SelectedItem?.ToString() ?? "Dark";
         _settings.Save();
 
         _status.ForeColor = Accent;
@@ -214,5 +238,12 @@ internal sealed class SettingsForm : Form
         // single token
         v = v.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
         return v.ToLowerInvariant();
+    }
+
+    private static string NormalizeThemeMode(string? mode)
+    {
+        if (string.Equals(mode, "Light", StringComparison.OrdinalIgnoreCase)) return "Light";
+        if (string.Equals(mode, "System", StringComparison.OrdinalIgnoreCase)) return "System";
+        return "Dark";
     }
 }

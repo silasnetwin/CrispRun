@@ -90,12 +90,15 @@ internal sealed class TrayAppContext : ApplicationContext
         const uint CMD_SETTINGS = 3;
         const uint CMD_EXIT = 4;
 
+        const uint CMD_UNINSTALL = 5;
+
         string hotkey = string.IsNullOrWhiteSpace(_settings.Hotkey) ? string.Empty : $"\t{_settings.Hotkey}";
         var selected = NativeTrayMenu.Show(_menuOwner.Handle,
             new NativeTrayMenu.MenuItem(CMD_OPEN, $"CrispRun öffnen{hotkey}"),
             new NativeTrayMenu.MenuItem(CMD_RELOAD, "Index neu laden"),
             new NativeTrayMenu.MenuItem(0, string.Empty, Separator: true),
             new NativeTrayMenu.MenuItem(CMD_SETTINGS, "Einstellungen..."),
+            new NativeTrayMenu.MenuItem(CMD_UNINSTALL, "Deinstallieren..."),
             new NativeTrayMenu.MenuItem(0, string.Empty, Separator: true),
             new NativeTrayMenu.MenuItem(CMD_EXIT, "Beenden")
         );
@@ -105,6 +108,7 @@ internal sealed class TrayAppContext : ApplicationContext
             case CMD_OPEN: ShowLauncher(); break;
             case CMD_RELOAD: ReloadIndex(); break;
             case CMD_SETTINGS: OpenSettings(); break;
+            case CMD_UNINSTALL: Uninstall(); break;
             case CMD_EXIT: ExitApp(); break;
         }
     }
@@ -171,6 +175,8 @@ internal sealed class TrayAppContext : ApplicationContext
     {
         ApplyHotkey();
         ApplyAutostart(_settings.Autostart);
+        Program.ApplyThemeFromSettings(_settings);
+        _launcher.ApplyTheme();
     }
 
     private void ApplyHotkey()
@@ -208,6 +214,96 @@ internal sealed class TrayAppContext : ApplicationContext
             }
         }
         catch (Exception ex) { Program.Log(ex); }
+    }
+
+    private void Uninstall()
+    {
+        try
+        {
+            var confirm = MessageBox.Show(
+                "Do you want to uninstall CrispRun?\n\nThis will remove the autostart entry and Start Menu shortcut.",
+                "Uninstall CrispRun",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2);
+
+            if (confirm != DialogResult.Yes)
+                return;
+
+            var removeData = MessageBox.Show(
+                "Also remove all CrispRun data (settings, cached rates, logs)?\n\nThis deletes: %AppData%\\CrispRun",
+                "Remove CrispRun data?",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2);
+
+            // Remove autostart
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
+                key?.DeleteValue("CrispRun", false);
+            }
+            catch { }
+
+            // Remove Start Menu shortcut
+            try
+            {
+                var shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    @"Microsoft\Windows\Start Menu\Programs\CrispRun.lnk");
+                if (File.Exists(shortcut)) File.Delete(shortcut);
+            }
+            catch { }
+
+            // Remove app data
+            if (removeData == DialogResult.Yes)
+            {
+                try
+                {
+                    var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CrispRun");
+                    if (Directory.Exists(dataDir))
+                        Directory.Delete(dataDir, recursive: true);
+                }
+                catch { }
+            }
+
+            // Schedule self-delete of the running EXE (best effort)
+            TryScheduleSelfDelete();
+
+            MessageBox.Show(
+                "CrispRun has been uninstalled.\n\nThe app will now exit.",
+                "CrispRun",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+
+            ExitApp();
+        }
+        catch (Exception ex)
+        {
+            Program.Log(ex);
+            MessageBox.Show("Uninstall failed: " + ex.Message, "CrispRun", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private static void TryScheduleSelfDelete()
+    {
+        try
+        {
+            string? exe = Application.ExecutablePath;
+            if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe)) return;
+
+            // Wait briefly for process exit, then delete the exe. Also remove empty publish dir if it becomes empty.
+            string exeDir = Path.GetDirectoryName(exe) ?? string.Empty;
+            string cmd = $"/c timeout /t 2 /nobreak >nul & del /f /q \"{exe}\" & rmdir \"{exeDir}\" 2>nul";
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "cmd.exe",
+                Arguments = cmd,
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden
+            });
+        }
+        catch { }
     }
 
     private void ExitApp()

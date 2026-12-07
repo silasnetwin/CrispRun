@@ -20,6 +20,22 @@ internal static class Program
         catch { }
     }
 
+    internal static void ApplyThemeFromSettings(AppSettings settings)
+    {
+        Theme.Apply(settings.ThemeMode);
+        ApplyColorMode();
+    }
+
+    internal static void ApplyColorMode()
+    {
+        try
+        {
+            bool dark = Theme.Current.Bg.R < 80;
+            Application.SetColorMode(dark ? SystemColorMode.Dark : SystemColorMode.Classic);
+        }
+        catch { }
+    }
+
     [STAThread]
     private static void Main()
     {
@@ -37,14 +53,14 @@ internal static class Program
         }
 
         ApplicationConfiguration.Initialize();
-        Application.SetColorMode(SystemColorMode.Dark);
-        EnableNativeDarkMenus();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => Log(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log(e.ExceptionObject as Exception);
 
-        using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\CrispRun_Show");
         var settings = AppSettings.Load();
+        ApplyThemeFromSettings(settings);
+
+        using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\CrispRun_Show");
         using var context = new TrayAppContext(settings, showEvent);
         Application.Run(context);
     }

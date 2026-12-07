@@ -22,9 +22,9 @@ internal sealed class LauncherForm : Form
     private IntPtr _mouseHook = IntPtr.Zero;
     private NativeMethods.LowLevelMouseProc? _mouseHookProc;
 
-    private static readonly Color Bg = ColorTranslator.FromHtml("#141820");
-    private static readonly Color Border = ColorTranslator.FromHtml("#2A3447");
-    private static readonly Color InputBg = ColorTranslator.FromHtml("#141820");
+    private static Color Bg => Theme.Current.Bg;
+    private static Color Border => Theme.Current.Border;
+    private static Color InputBg => Theme.Current.Surface;
     private static readonly Color Muted = ColorTranslator.FromHtml("#8A96A8");
     private static readonly Color Accent = ColorTranslator.FromHtml("#4DD6E8");
     private static readonly Color Selection = ColorTranslator.FromHtml("#232C3A");
@@ -41,7 +41,7 @@ internal sealed class LauncherForm : Form
         ShowInTaskbar = false;
         TopMost = true;
         BackColor = Bg;
-        ForeColor = Color.White;
+        ForeColor = Theme.Current.Text;
         KeyPreview = true;
         DoubleBuffered = true;
         Width = 640;
@@ -59,7 +59,7 @@ internal sealed class LauncherForm : Form
         {
             BorderStyle = BorderStyle.None,
             BackColor = InputBg,
-            ForeColor = Color.White,
+            ForeColor = Theme.Current.Text,
             Font = new Font("Segoe UI", 18f, FontStyle.Regular, GraphicsUnit.Point),
             Location = new Point(52, 22),
             Width = 560,
@@ -106,6 +106,21 @@ internal sealed class LauncherForm : Form
 
         // Prevent initial white flash
         Opacity = 1;
+
+        Theme.Changed += ApplyTheme;
+        ApplyTheme();
+    }
+
+    public void ApplyTheme()
+    {
+        if (IsDisposed) return;
+        if (InvokeRequired) { try { BeginInvoke(ApplyTheme); } catch { } return; }
+        BackColor = Theme.Current.Bg;
+        ForeColor = Theme.Current.Text;
+        _input.BackColor = Theme.Current.Surface;
+        _input.ForeColor = Theme.Current.Text;
+        _resultsPanel.ApplyTheme();
+        Invalidate();
     }
 
 
@@ -146,7 +161,7 @@ internal sealed class LauncherForm : Form
         }
 
         // search glyph
-        using var glyphPen = new Pen(Muted, 1.8f);
+        using var glyphPen = new Pen(Theme.Current.Muted, 1.8f);
         g.DrawEllipse(glyphPen, 20, 24, 16, 16);
         g.DrawLine(glyphPen, 33.5f, 37.5f, 40f, 44f);
 
@@ -168,9 +183,9 @@ internal sealed class LauncherForm : Form
     {
         var labels = new[] { "Tab ⇥", "Enter ↵" };
         using var font = new Font("Segoe UI", 8.25f, FontStyle.Regular, GraphicsUnit.Point);
-        using var textBrush = new SolidBrush(Color.FromArgb(170, 185, 200));
-        using var fill = new SolidBrush(Color.FromArgb(36, 44, 58));
-        using var border = new Pen(Color.FromArgb(64, 78, 98), 1);
+        using var textBrush = new SolidBrush(Theme.Current.BadgeKeyText);
+        using var fill = new SolidBrush(Theme.Current.BadgeKeyBg);
+        using var border = new Pen(Theme.Current.BadgeKeyBorder, 1);
 
         int right = Width - 14;
         int y = 24;

@@ -15,10 +15,10 @@ internal sealed class ResultsPanel : Control
     public int RowHeight => 48;
     public int VisibleRows => 7;
 
-    private static readonly Color Bg = ColorTranslator.FromHtml("#141820");
-    private static readonly Color Selection = ColorTranslator.FromHtml("#1E2634");
-    private static readonly Color Muted = ColorTranslator.FromHtml("#8A96A8");
-    private static readonly Color Accent = ColorTranslator.FromHtml("#4DD6E8");
+    private static Color Bg => Theme.Current.Bg;
+    private static Color Selection => Theme.Current.Selection;
+    private static Color Muted => Theme.Current.Muted;
+    private static Color Accent => Theme.Current.Accent;
 
     public event Action<int>? ResultClicked;
     public event Action<int>? ResultHover;
@@ -31,6 +31,12 @@ internal sealed class ResultsPanel : Control
                  ControlStyles.UserPaint, true);
         BackColor = Bg;
         Cursor = Cursors.Hand;
+    }
+
+    public void ApplyTheme()
+    {
+        BackColor = Bg;
+        Invalidate();
     }
 
     public void SetResults(List<SearchResult> results, int selectedIndex)
@@ -107,7 +113,7 @@ internal sealed class ResultsPanel : Control
             int textX = 56;
             var titleFont = Fonts.Title;
             var subFont = Fonts.Sub;
-            var titleColor = (r.Kind == ResultKind.Calculator || r.Kind == ResultKind.Converter) ? Accent : Color.White;
+            var titleColor = (r.Kind == ResultKind.Calculator || r.Kind == ResultKind.Converter) ? Accent : Theme.Current.Text;
 
             using (var b = new SolidBrush(titleColor))
             {
@@ -147,7 +153,7 @@ internal sealed class ResultsPanel : Control
             int trackH = VisibleRows * RowHeight;
             int thumbH = Math.Max(24, (int)(trackH * (VisibleRows / (float)_results.Count)));
             int thumbY = 6 + (int)((trackH - thumbH) * (_scrollOffset / (float)maxOffset));
-            using var sb = new SolidBrush(Color.FromArgb(70, 140, 155, 175));
+            using var sb = new SolidBrush(Theme.Current.ScrollThumb);
             var thumb = new Rectangle(Width - 6, thumbY, 3, thumbH);
             using var sp = Rounded(thumb, 1);
             g.FillPath(sb, sp);
@@ -198,7 +204,7 @@ internal sealed class ResultsPanel : Control
 
         // generic
         using var pen = new Pen(Color.FromArgb(90, Accent), 1.5f);
-        using var bg = new SolidBrush(Color.FromArgb(40, 50, 65));
+        using var bg = new SolidBrush(Theme.Current.Selection);
         using var p = Rounded(rect, 6);
         g.FillPath(bg, p);
         g.DrawPath(pen, p);
@@ -244,7 +250,7 @@ internal sealed class ResultsPanel : Control
         if (bmp == null)
         {
             // fallback: empty rounded box
-            DrawBadgeBg(g, container, Color.FromArgb(50, 60, 75), 6);
+            DrawBadgeBg(g, container, Theme.Current.Selection, 6);
             return;
         }
 
