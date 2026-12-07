@@ -191,7 +191,7 @@ internal sealed class SettingsForm : Form
         if (!HotkeyManager.TryParse(hotkey, out _, out _))
         {
             _status.ForeColor = Color.Orange;
-            _status.Text = "Invalid hotkey. Example: Alt+Space";
+            _status.Text = "Invalid hotkey. Example: Ctrl+Space";
             return;
         }
 

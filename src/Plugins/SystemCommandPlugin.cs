@@ -13,7 +13,7 @@ internal static class SystemCommandPlugin
             Cmd("Lock", "Lock this PC", "lock", () => NativeMethods.LockWorkStation()),
             Cmd("Sleep", "Put the PC to sleep", "sleep", () =>
             {
-                try { Process.Start(new ProcessStartInfo("rundll32.exe", "powrprof.dll,SetSuspendState 0,1,0") { UseShellExecute = true }); } catch { }
+                try { Application.SetSuspendState(PowerState.Suspend, force: false, disableWakeEvent: false); } catch { }
             }),
             Cmd("Restart", "Restart Windows", "restart", () =>
             {
@@ -86,16 +86,19 @@ internal static class SystemCommandPlugin
         if (term.Equals("ip", StringComparison.OrdinalIgnoreCase))
         {
             var ip = GetLocalIp();
-            results.Insert(0, new SearchResult
-            {
-                Title = ip,
-                Subtitle = "Local IP address (Enter to copy)",
-                Kind = ResultKind.SystemCommand,
-                Score = 1000,
-                CopyText = ip,
-                Badge = "system",
-                Execute = () => CalculatorPlugin.CopyToClipboard(ip)
-            });
+            return
+            [
+                new SearchResult
+                {
+                    Title = ip,
+                    Subtitle = "Local IP address (Enter to copy)",
+                    Kind = ResultKind.SystemCommand,
+                    Score = 1000,
+                    CopyText = ip,
+                    Badge = "system",
+                    Execute = () => CalculatorPlugin.CopyToClipboard(ip)
+                }
+            ];
         }
 
         return results;
