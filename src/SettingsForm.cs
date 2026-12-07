@@ -29,6 +29,8 @@ internal sealed class SettingsForm : Form
     private readonly Label _status;
     private readonly ThemedButton _saveBtn;
     private readonly ThemedButton _cancelBtn;
+    private readonly ThemedButton _updateLink;
+    private readonly ThemedButton _uninstallLink;
 
     private readonly Panel _header;
     private readonly Panel _closeBtn;
@@ -48,14 +50,14 @@ internal sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         ShowInTaskbar = false;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(500, 480);
+        ClientSize = new Size(500, 500);
         Font = new Font("Segoe UI", 9.5f, FontStyle.Regular, GraphicsUnit.Point);
         KeyPreview = true;
         DoubleBuffered = true;
         Padding = new Padding(1);
 
         // ---- Header -------------------------------------------------------
-        _header = new Panel { Dock = DockStyle.Top, Height = 52 };
+        _header = new BufferedPanel { Dock = DockStyle.Top, Height = 52 };
         _header.Paint += Header_Paint;
         _header.MouseDown += Header_MouseDown;
 
@@ -83,8 +85,7 @@ internal sealed class SettingsForm : Form
         {
             Size = new Size(40, 32),
             Location = new Point(ClientSize.Width - 46, 10),
-            BackColor = Color.Transparent,
-            Anchor = AnchorStyles.Top | AnchorStyles.Right
+            BackColor = Color.Transparent
         };
         _closeBtn.Paint += CloseBtn_Paint;
         _closeBtn.MouseEnter += (_, _) => { _closeHover = true; _closeBtn.Invalidate(); };
@@ -95,9 +96,15 @@ internal sealed class SettingsForm : Form
         _header.Controls.Add(subtitle);
         _header.Controls.Add(_closeBtn);
 
+        // Explicit layout: anchoring alone misplaces the panel under DPI scaling.
+        void LayoutClose() => _closeBtn.Location = new Point(_header.Width - _closeBtn.Width - 8, 10);
+        _header.Resize += (_, _) => LayoutClose();
+        LayoutClose();
+
         // ---- Hotkey -------------------------------------------------------
         var hotkeyLabel = MakeLabel("Globaler Hotkey", 24, 78);
         _hotkeyField = new RoundedField(settings.Hotkey, readOnly: true) { Location = new Point(140, 72), Size = new Size(332, 32) };
+        _hotkeyField.SuppressCaret = true;
         _hotkeyField.Box.KeyDown += HotkeyBox_KeyDown;
 
         var hint = new Label
@@ -154,24 +161,47 @@ internal sealed class SettingsForm : Form
         {
             Text = "CrispRun v" + Updater.CurrentVersion,
             AutoSize = true,
-            Location = new Point(24, 434),
+            Location = new Point(24, 460),
             BackColor = Color.Transparent,
             Tag = "muted"
         };
 
-        _saveBtn = new ThemedButton("Speichern", accent: true)
+        _saveBtn = new ThemedButton("Speichern", ThemedButtonLook.Accent)
         {
-            Location = new Point(274, 422),
+            Location = new Point(274, 414),
             Size = new Size(100, 34)
         };
         _saveBtn.Click += (_, _) => SaveSettings();
 
         _cancelBtn = new ThemedButton("Abbrechen")
         {
-            Location = new Point(386, 422),
+            Location = new Point(386, 414),
             Size = new Size(90, 34)
         };
         _cancelBtn.Click += (_, _) => CancelAndClose();
+
+        _updateLink = new ThemedButton("Nach Updates suchen", ThemedButtonLook.Ghost)
+        {
+            Location = new Point(130, 456),
+            Size = new Size(138, 24),
+            Font = new Font("Segoe UI", 8.75f, FontStyle.Regular, GraphicsUnit.Point)
+        };
+        _updateLink.Click += (_, _) => _ = Updater.CheckAsync(this, interactive: true);
+
+        _uninstallLink = new ThemedButton("Deinstallieren", ThemedButtonLook.Ghost)
+        {
+            Location = new Point(276, 456),
+            Size = new Size(96, 24),
+            Font = new Font("Segoe UI", 8.75f, FontStyle.Regular, GraphicsUnit.Point)
+        };
+        _uninstallLink.Click += (_, _) =>
+        {
+            if (Uninstaller.Run(this))
+            {
+                Close();
+                Application.Exit();
+            }
+        };
 
         AcceptButton = _saveBtn;
         CancelButton = _cancelBtn;
@@ -180,7 +210,7 @@ internal sealed class SettingsForm : Form
             _autostartToggle, autostartLabel,
             webSection, googleLabel, _googleField, ytLabel, _ytField, ghLabel, _ghField,
             appearanceSection, themeLabel, _themeSegments,
-            _status, version, _saveBtn, _cancelBtn]);
+            _status, version, _saveBtn, _cancelBtn, _updateLink, _uninstallLink]);
 
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
@@ -194,6 +224,16 @@ internal sealed class SettingsForm : Form
         Location = new Point(x, y),
         BackColor = Color.Transparent
     };
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ExStyle |= 0x02000000; // WS_EX_COMPOSITED - flicker-free repaints
+            return cp;
+        }
+    }
 
     protected override void OnHandleCreated(EventArgs e)
     {
@@ -476,9 +516,15 @@ internal sealed class SectionHeader : Control
 
 internal sealed class RoundedField : Panel
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool HideCaret(IntPtr hWnd);
+
     public readonly TextBox Box;
     private ThemePalette _palette = ThemePalette.Dark;
     private bool _focused;
+
+    /// <summary>Hides the blinking caret (e.g. for a shortcut recorder field).</summary>
+    public bool SuppressCaret;
 
     public RoundedField(string text, bool readOnly = false)
     {
@@ -492,8 +538,12 @@ internal sealed class RoundedField : Panel
             ReadOnly = readOnly,
             Anchor = AnchorStyles.Left | AnchorStyles.Right
         };
-        Box.GotFocus += (_, _) => { _focused = true; Invalidate(); };
+        Box.GotFocus += (_, _) => { _focused = true; HideBoxCaret(); Invalidate(); };
         Box.LostFocus += (_, _) => { _focused = false; Invalidate(); };
+        Box.MouseDown += (_, _) => HideBoxCaret();
+        Box.MouseUp += (_, _) => HideBoxCaret();
+        Box.KeyUp += (_, _) => HideBoxCaret();
+        Box.TextChanged += (_, _) => HideBoxCaret();
         Controls.Add(Box);
     }
 
@@ -503,6 +553,12 @@ internal sealed class RoundedField : Panel
         Box.BackColor = palette.InputBg;
         Box.ForeColor = palette.Text;
         Invalidate();
+    }
+
+    private void HideBoxCaret()
+    {
+        if (!SuppressCaret || !Box.IsHandleCreated) return;
+        try { HideCaret(Box.Handle); } catch { }
     }
 
     protected override void OnResize(EventArgs e)
@@ -520,27 +576,40 @@ internal sealed class RoundedField : Panel
         using var path = Painting.Rounded(rect, 8);
         using var fill = new SolidBrush(_palette.InputBg);
         g.FillPath(fill, path);
-        using var pen = new Pen(_focused ? _palette.Accent : _palette.Border, _focused ? 1.4f : 1f);
+
+        bool light = Painting.IsLight(_palette.Bg);
+        var borderColor = _focused
+            ? (light ? ColorTranslator.FromHtml("#007AFF") : ColorTranslator.FromHtml("#00E5FF"))
+            : (light ? ColorTranslator.FromHtml("#D1D1D6") : ColorTranslator.FromHtml("#2A3241"));
+        using var pen = new Pen(borderColor, _focused ? 1.5f : 1f);
         g.DrawPath(pen, path);
     }
 }
 
+internal enum ThemedButtonLook
+{
+    Subtle,
+    Accent,
+    Ghost
+}
+
 internal sealed class ThemedButton : Button
 {
-    private readonly bool _accent;
+    private readonly ThemedButtonLook _look;
     private ThemePalette _palette = ThemePalette.Dark;
     private bool _hover;
     private bool _pressed;
+    private bool _focused;
 
-    public ThemedButton(string text, bool accent = false)
+    public ThemedButton(string text, ThemedButtonLook look = ThemedButtonLook.Subtle)
     {
         Text = text;
-        _accent = accent;
+        _look = look;
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
         Cursor = Cursors.Hand;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
-                 ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
+                 ControlStyles.ResizeRedraw | ControlStyles.UserPaint | ControlStyles.Selectable, true);
         Font = new Font("Segoe UI", 9.5f, FontStyle.Regular, GraphicsUnit.Point);
     }
 
@@ -550,6 +619,8 @@ internal sealed class ThemedButton : Button
         Invalidate();
     }
 
+    protected override void OnGotFocus(EventArgs e) { _focused = true; Invalidate(); base.OnGotFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { _focused = false; Invalidate(); base.OnLostFocus(e); }
     protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { _hover = false; _pressed = false; Invalidate(); base.OnMouseLeave(e); }
     protected override void OnMouseDown(MouseEventArgs mevent) { _pressed = true; Invalidate(); base.OnMouseDown(mevent); }
@@ -561,32 +632,69 @@ internal sealed class ThemedButton : Button
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
+        bool light = Painting.IsLight(_palette.Bg);
+        var accent = light ? ColorTranslator.FromHtml("#007AFF") : ColorTranslator.FromHtml("#00E5FF");
         var rect = new Rectangle(0, 0, Width - 1, Height - 1);
-        using var path = Painting.Rounded(rect, 8);
+        using var path = Painting.Rounded(rect, _look == ThemedButtonLook.Ghost ? 6 : 8);
 
-        Color fill, text, border;
-        if (_accent)
+        Color fill;
+        Color textColor;
+        Color border;
+
+        switch (_look)
         {
-            fill = _palette.Accent;
-            if (_hover) fill = Painting.Mix(fill, Painting.IsLight(fill) ? Color.Black : Color.White, 0.08f);
-            if (_pressed) fill = Painting.Mix(fill, Color.Black, 0.12f);
-            text = Painting.IsLight(fill) ? Color.FromArgb(11, 18, 32) : Color.White;
-            border = fill;
+            case ThemedButtonLook.Accent:
+                fill = _palette.Accent;
+                if (_hover) fill = Painting.Mix(fill, Painting.IsLight(fill) ? Color.Black : Color.White, 0.08f);
+                if (_pressed) fill = Painting.Mix(fill, Color.Black, 0.12f);
+                textColor = Painting.IsLight(fill) ? Color.FromArgb(11, 18, 32) : Color.White;
+                border = fill;
+                break;
+
+            case ThemedButtonLook.Ghost:
+                fill = _hover ? Color.FromArgb(26, accent) : Color.Transparent;
+                if (_pressed) fill = Color.FromArgb(44, accent);
+                textColor = accent;
+                border = Color.Transparent;
+                break;
+
+            default:
+                fill = _hover ? _palette.Selection : _palette.Bg;
+                if (_pressed) fill = Painting.Mix(fill, _palette.Text, 0.08f);
+                textColor = _palette.Text;
+                border = _palette.Border;
+                break;
         }
-        else
+
+        if (fill.A > 0)
         {
-            fill = _hover ? _palette.Selection : _palette.Bg;
-            if (_pressed) fill = Painting.Mix(fill, _palette.Text, 0.08f);
-            text = _palette.Text;
-            border = _palette.Border;
+            using var brush = new SolidBrush(fill);
+            g.FillPath(brush, path);
         }
 
-        using (var brush = new SolidBrush(fill)) g.FillPath(brush, path);
-        using (var pen = new Pen(border)) g.DrawPath(pen, path);
+        if (border.A > 0)
+        {
+            using var pen = new Pen(border);
+            g.DrawPath(pen, path);
+        }
 
-        TextRenderer.DrawText(g, Text, Font, rect, text,
+        TextRenderer.DrawText(g, Text, Font, rect, textColor,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+
+        // Clean, antialiased focus ring instead of the clipped WinForms focus rectangle
+        if (_focused)
+        {
+            var ring = new Rectangle(1, 1, Width - 3, Height - 3);
+            using var ringPath = Painting.Rounded(ring, _look == ThemedButtonLook.Ghost ? 5 : 7);
+            using var ringPen = new Pen(accent, 1.5f);
+            g.DrawPath(ringPen, ringPath);
+        }
     }
+}
+
+internal sealed class BufferedPanel : Panel
+{
+    public BufferedPanel() => DoubleBuffered = true;
 }
 
 internal sealed class ToggleSwitch : Control

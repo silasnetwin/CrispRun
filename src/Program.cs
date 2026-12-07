@@ -37,8 +37,20 @@ internal static class Program
     }
 
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        ApplicationConfiguration.Initialize();
+
+        if (args.Any(a => string.Equals(a, "--settings", StringComparison.OrdinalIgnoreCase)))
+        {
+            // Maintenance/testing entry point: open the settings dialog directly.
+            var directSettings = AppSettings.Load();
+            ApplyThemeFromSettings(directSettings);
+            using var dialog = new SettingsForm(directSettings);
+            Application.Run(dialog);
+            return;
+        }
+
         using var mutex = new Mutex(true, MutexName, out bool createdNew);
         if (!createdNew)
         {
@@ -52,7 +64,6 @@ internal static class Program
             return;
         }
 
-        ApplicationConfiguration.Initialize();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => Log(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log(e.ExceptionObject as Exception);
