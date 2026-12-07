@@ -61,10 +61,24 @@ internal sealed class TrayAppContext : ApplicationContext
         // Apply autostart setting
         ApplyAutostart(_settings.Autostart);
 
-        // One-time startup trim: release JIT/startup working set without loading app data.
+        // Prewarm index and launcher so the first hotkey shows the window immediately.
+        _ = Task.Run(() =>
+        {
+            try { _index.Build(); }
+            catch (Exception ex) { Program.Log(ex); }
+            try { _marketplace.EnsureLoaded(); }
+            catch (Exception ex) { Program.Log(ex); }
+        });
+        _sync?.Post(_ =>
+        {
+            try { EnsureLauncher(); }
+            catch (Exception ex) { Program.Log(ex); }
+        }, null);
+
+        // One-time startup trim: release JIT/startup working set.
         _ = Task.Run(async () =>
         {
-            await Task.Delay(1500).ConfigureAwait(false);
+            await Task.Delay(2500).ConfigureAwait(false);
             LauncherForm.ScheduleMemoryTrimStatic();
         });
     }
@@ -144,44 +158,32 @@ internal sealed class TrayAppContext : ApplicationContext
 
         _launcher = new LauncherForm(_settings, _index, _marketplace)
         {
-            DisposeOnHide = true
+            // Keep the window alive for instant reopen. Hiding already trims memory.
+            DisposeOnHide = false
         };
         _launcher.SettingsApplied += OnSettingsApplied;
-        _launcher.Disposed += (_, _) =>
-        {
-            if (_launcher != null && _launcher.IsDisposed)
-                _launcher = null;
-            if (!_disposing)
-            {
-                ClearRuntimeCaches();
-                LauncherForm.ScheduleMemoryTrimStatic();
-            }
-        };
-        _ = _launcher.Handle; // ensure handle exists
+        _ = _launcher.Handle; // ensure handle exists so first show has no init lag
         return _launcher;
-    }
-
-    private void ClearRuntimeCaches()
-    {
-        try { _index.Clear(); } catch (Exception ex) { Program.Log(ex); }
-        try { _marketplace.Clear(); } catch (Exception ex) { Program.Log(ex); }
-        try { IconCache.Clear(); } catch (Exception ex) { Program.Log(ex); }
     }
 
     private void EnsureIndexWarm()
     {
         if (_index.Entries.Count > 0) return;
-        try { _index.Build(); }
-        catch (Exception ex) { Program.Log(ex); }
+        // Build asynchronously so the hotkey path never blocks on filesystem/COM indexing.
+        _ = _index.BuildAsync().ContinueWith(t =>
+        {
+            if (t.Exception != null) Program.Log(t.Exception.InnerException ?? t.Exception);
+        }, TaskScheduler.Default);
     }
 
     private void ShowLauncher()
     {
         try
         {
-            EnsureIndexWarm();
             var launcher = EnsureLauncher();
+            // Show immediately; index/marketplace warm up in background if needed.
             launcher.ShowLauncher();
+            EnsureIndexWarm();
         }
         catch (Exception ex) { Program.Log(ex); }
     }
