@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/syphon161/CrispRun/releases/latest"><img src="https://img.shields.io/github/v/release/syphon161/CrispRun?style=flat-square&color=4DD6E8&label=release" alt="Release"></a>
-  <a href="https://github.com/syphon161/CrispRun/blob/main/LICENSE"><img src="https://img.shields.io/github/license/syphon161/CrispRun?style=flat-square&color=4DD6E8" alt="License"></a>
+  <a href="https://github.com/silasnetwin/CrispRun/releases/latest"><img src="https://img.shields.io/github/v/release/silasnetwin/CrispRun?style=flat-square&color=4DD6E8&label=release" alt="Release"></a>
+  <a href="https://github.com/silasnetwin/CrispRun/blob/main/LICENSE"><img src="https://img.shields.io/github/license/silasnetwin/CrispRun?style=flat-square&color=4DD6E8" alt="License"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2011-4DD6E8?style=flat-square" alt="Platform">
   <img src="https://img.shields.io/badge/.NET-10.0-4DD6E8?style=flat-square" alt=".NET 10">
   <img src="https://img.shields.io/badge/RAM-~25%20MB%20idle-4DD6E8?style=flat-square" alt="RAM footprint">
@@ -19,7 +19,6 @@
 <p align="center">
   A Spotlight / Raycast-inspired launcher for Windows 11 — built native in C# and WinForms for instant startup, zero flicker, and a tiny memory footprint.
 
-> Fork of [silasnetwin/CrispRun](https://github.com/silasnetwin/CrispRun).
 </p>
 
 ---
@@ -108,7 +107,7 @@ Requirements:
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
 
 ```powershell
-git clone https://github.com/syphon161/CrispRun.git
+git clone https://github.com/silasnetwin/CrispRun.git
 cd CrispRun
 dotnet build -c Release
 ```
