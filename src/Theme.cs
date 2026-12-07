@@ -79,21 +79,10 @@ internal static class Theme
 
     public static void ApplyNativeMenuTheme()
     {
-        try
-        {
-            // 2 = ForceDark, 3 = ForceLight (uxtheme #135)
-            bool dark = Current.Bg.R < 80;
-            SetPreferredAppMode(dark ? 2 : 3);
-            FlushMenuThemes();
-        }
-        catch { }
+        // Store the effective app theme for the native tray popup menu and apply it now.
+        // The menu also re-applies before every TrackPopupMenuEx for live sync.
+        NativeTrayMenu.SetThemeMode(Mode.ToString());
     }
-
-    [System.Runtime.InteropServices.DllImport("uxtheme.dll", EntryPoint = "#135", SetLastError = true)]
-    private static extern int SetPreferredAppMode(int preferredAppMode);
-
-    [System.Runtime.InteropServices.DllImport("uxtheme.dll", EntryPoint = "#136", SetLastError = true)]
-    private static extern void FlushMenuThemes();
 
     public static void Apply(string? mode)
     {
@@ -122,3 +111,4 @@ internal static class Theme
         return false;
     }
 }
+
