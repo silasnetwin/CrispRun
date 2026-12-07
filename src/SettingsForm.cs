@@ -55,7 +55,7 @@ internal sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         ShowInTaskbar = false;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(500, 568);
+        ClientSize = new Size(500, 540);
         Font = new Font("Segoe UI", 9.5f, FontStyle.Regular, GraphicsUnit.Point);
         KeyPreview = true;
         DoubleBuffered = true;
@@ -150,7 +150,7 @@ internal sealed class SettingsForm : Form
         int pluginCount = _marketplace?.Count ?? 0;
         _marketplaceStatus = new Label
         {
-            Text = $"Crisp Marketplace: {pluginCount} aktive {(pluginCount == 1 ? "Plugin" : "Plugins")} für CrispRun geladen",
+            Text = MarketplaceStatusText(pluginCount),
             AutoSize = true,
             Location = new Point(24, 326),
             BackColor = Color.Transparent,
@@ -159,18 +159,22 @@ internal sealed class SettingsForm : Form
 
         _marketplaceManageLink = new LinkButton("Im CrispLauncher verwalten")
         {
-            Location = new Point(24, 348),
-            Size = new Size(190, 18)
+            Location = new Point(24, 327),
+            Size = new Size(170, 18)
         };
+        void LayoutMarketplaceLink() =>
+            _marketplaceManageLink.Location = new Point(_marketplaceStatus.Right + 10, _marketplaceStatus.Top + 1);
+        _marketplaceStatus.SizeChanged += (_, _) => LayoutMarketplaceLink();
+        LayoutMarketplaceLink();
         _marketplaceManageLink.Click += (_, _) => MarketplacePluginService.OpenInCrispLauncher();
 
         // ---- Appearance ---------------------------------------------------
-        var appearanceSection = new SectionHeader("DARSTELLUNG") { Location = new Point(24, 400), Width = 452 };
+        var appearanceSection = new SectionHeader("DARSTELLUNG") { Location = new Point(24, 372), Width = 452 };
 
-        var themeLabel = MakeLabel("Design", 24, 430);
+        var themeLabel = MakeLabel("Design", 24, 402);
         _themeSegments = new SegmentedControl(["Dunkel", "Hell", "System"])
         {
-            Location = new Point(140, 424),
+            Location = new Point(140, 396),
             Size = new Size(332, 30)
         };
         _themeSegments.SelectedIndex = ThemeModeToIndex(ParseThemeMode(settings.ThemeMode));
@@ -183,7 +187,7 @@ internal sealed class SettingsForm : Form
             Name = "UpdateStatusLabel",
             Text = "",
             AutoSize = true,
-            Location = new Point(24, 466),
+            Location = new Point(24, 438),
             BackColor = Color.Transparent,
             Tag = "accent"
         };
@@ -199,28 +203,28 @@ internal sealed class SettingsForm : Form
         {
             Text = "CrispRun v" + Updater.CurrentVersion,
             AutoSize = true,
-            Location = new Point(24, 528),
+            Location = new Point(24, 500),
             BackColor = Color.Transparent,
             Tag = "muted"
         };
 
         _saveBtn = new ThemedButton("Speichern", ThemedButtonLook.Accent)
         {
-            Location = new Point(274, 482),
+            Location = new Point(274, 454),
             Size = new Size(100, 34)
         };
         _saveBtn.Click += (_, _) => SaveSettings();
 
         _cancelBtn = new ThemedButton("Abbrechen")
         {
-            Location = new Point(386, 482),
+            Location = new Point(386, 454),
             Size = new Size(90, 34)
         };
         _cancelBtn.Click += (_, _) => CancelAndClose();
 
         _updateLink = new LinkButton("Nach Updates suchen")
         {
-            Location = new Point(130, 528),
+            Location = new Point(130, 502),
             Size = new Size(138, 18)
         };
         _updateLink.Click += (_, _) =>
@@ -232,7 +236,7 @@ internal sealed class SettingsForm : Form
 
         _uninstallLink = new LinkButton("Deinstallieren")
         {
-            Location = new Point(276, 528),
+            Location = new Point(276, 502),
             Size = new Size(96, 18)
         };
         _uninstallLink.Click += (_, _) =>
@@ -264,6 +268,7 @@ internal sealed class SettingsForm : Form
             ActiveControl = null;
             _hotkeyField.Box.SelectionLength = 0;
             _hotkeyField.Box.SelectionStart = 0;
+            LayoutMarketplaceLink();
         };
 
         if (_marketplace != null)
@@ -405,8 +410,13 @@ internal sealed class SettingsForm : Form
     {
         if (IsDisposed) return;
         int pluginCount = _marketplace?.Count ?? 0;
-        _marketplaceStatus.Text = $"Crisp Marketplace: {pluginCount} aktive {(pluginCount == 1 ? "Plugin" : "Plugins")} für CrispRun geladen";
+        _marketplaceStatus.Text = MarketplaceStatusText(pluginCount);
     }
+
+    private static string MarketplaceStatusText(int count) =>
+        count == 1
+            ? "Crisp Marketplace: 1 aktives Plugin geladen"
+            : $"Crisp Marketplace: {count} aktive Plugins geladen";
 
     private void HotkeyBox_KeyDown(object? sender, KeyEventArgs e)
     {
@@ -739,8 +749,8 @@ internal sealed class ThemedButton : Button
         TextRenderer.DrawText(g, Text, Font, rect, textColor,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
 
-        // Clean, antialiased focus ring instead of the clipped WinForms focus rectangle
-        if (_focused)
+        // Clean, antialiased focus ring only for real keyboard focus (no leftover ring after mouse click).
+        if (_focused && ShowFocusCues)
         {
             var ring = new Rectangle(1, 1, Width - 3, Height - 3);
             using var ringPath = Painting.Rounded(ring, _look == ThemedButtonLook.Ghost ? 5 : 7);
