@@ -70,6 +70,9 @@ internal sealed class TrayAppContext : ApplicationContext
         // Hook WndProc for hotkey via a message filter
         Application.AddMessageFilter(new HotkeyMessageFilter(_launcher.Handle, () => ToggleLauncher()));
 
+        // Silent update check in the background (prompts only when a newer release exists)
+        _ = Updater.CheckAsync(_launcher, interactive: false);
+
         // Build index in background
         _ = Task.Run(() =>
         {
@@ -91,11 +94,13 @@ internal sealed class TrayAppContext : ApplicationContext
         const uint CMD_EXIT = 4;
 
         const uint CMD_UNINSTALL = 5;
+        const uint CMD_UPDATE = 6;
 
         string hotkey = string.IsNullOrWhiteSpace(_settings.Hotkey) ? string.Empty : $"\t{_settings.Hotkey}";
         var selected = NativeTrayMenu.Show(_menuOwner.Handle,
             new NativeTrayMenu.MenuItem(CMD_OPEN, $"CrispRun öffnen{hotkey}"),
             new NativeTrayMenu.MenuItem(CMD_RELOAD, "Index neu laden"),
+            new NativeTrayMenu.MenuItem(CMD_UPDATE, "Nach Updates suchen..."),
             new NativeTrayMenu.MenuItem(0, string.Empty, Separator: true),
             new NativeTrayMenu.MenuItem(CMD_SETTINGS, "Einstellungen..."),
             new NativeTrayMenu.MenuItem(CMD_UNINSTALL, "Deinstallieren..."),
@@ -108,6 +113,7 @@ internal sealed class TrayAppContext : ApplicationContext
             case CMD_OPEN: ShowLauncher(); break;
             case CMD_RELOAD: ReloadIndex(); break;
             case CMD_SETTINGS: OpenSettings(); break;
+            case CMD_UPDATE: _ = Updater.CheckAsync(_launcher, interactive: true); break;
             case CMD_UNINSTALL: Uninstall(); break;
             case CMD_EXIT: ExitApp(); break;
         }

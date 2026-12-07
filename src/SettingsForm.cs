@@ -119,7 +119,15 @@ internal sealed class SettingsForm : Form
         var cancel = MakeButton("Cancel", 372, 420);
         cancel.Click += (_, _) => Close();
 
-        Controls.AddRange([title, subtitle, hint, _autostartBox, _status, save, cancel]);
+        var version = new Label
+        {
+            Text = "CrispRun v" + Updater.CurrentVersion,
+            ForeColor = Muted,
+            AutoSize = true,
+            Location = new Point(24, 429)
+        };
+
+        Controls.AddRange([title, subtitle, hint, _autostartBox, _status, save, cancel, version]);
 
         // Set icon if available
         try
