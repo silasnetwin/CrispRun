@@ -7,6 +7,7 @@ internal enum ResultKind
     Converter,
     SystemCommand,
     WebSearch,
+    MarketplacePlugin,
     Info
 }
 

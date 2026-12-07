@@ -62,8 +62,7 @@ internal static class Updater
             if (release == null || release.Version <= CurrentVersion)
             {
                 if (interactive)
-                    MessageBox.Show(uiOwner, $"You're up to date (v{CurrentVersion}).", "CrispRun",
-                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    ShowUpToDate(uiOwner);
                 return;
             }
 
@@ -136,6 +135,33 @@ del "%~f0"
             MessageBox.Show(uiOwner, "Update failed:\n" + ex.Message, "CrispRun",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+    }
+
+    private static void ShowUpToDate(Form uiOwner)
+    {
+        // Prefer inline status label when the form exposes one (SettingsForm).
+        var status = FindControl<Label>(uiOwner, "UpdateStatusLabel");
+        if (status != null)
+        {
+            status.ForeColor = Theme.Current.Accent;
+            status.Text = $"✓ CrispRun v{CurrentVersion} ist auf dem neuesten Stand";
+            return;
+        }
+
+        MessageBox.Show(uiOwner, $"✓ CrispRun v{CurrentVersion} ist auf dem neuesten Stand", "CrispRun",
+            MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private static T? FindControl<T>(Control root, string name) where T : Control
+    {
+        foreach (Control c in root.Controls)
+        {
+            if (c is T t && string.Equals(c.Name, name, StringComparison.Ordinal))
+                return t;
+            var nested = FindControl<T>(c, name);
+            if (nested != null) return nested;
+        }
+        return null;
     }
 
     private static void OpenReleasePage(ReleaseInfo release)

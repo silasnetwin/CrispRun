@@ -7,6 +7,7 @@ internal sealed class TrayAppContext : ApplicationContext
 {
     private readonly AppSettings _settings;
     private readonly AppIndex _index;
+    private readonly MarketplacePluginService _marketplace;
     private readonly LauncherForm _launcher;
     private readonly NotifyIcon _tray;
     private readonly HotkeyManager _hotkey;
@@ -21,8 +22,9 @@ internal sealed class TrayAppContext : ApplicationContext
         _showEvent = showEvent;
         _sync = SynchronizationContext.Current;
         _index = new AppIndex();
+        _marketplace = new MarketplacePluginService();
 
-        _launcher = new LauncherForm(_settings, _index);
+        _launcher = new LauncherForm(_settings, _index, _marketplace);
         _launcher.SettingsApplied += OnSettingsApplied;
 
         // Ensure handle is created
@@ -233,6 +235,7 @@ internal sealed class TrayAppContext : ApplicationContext
         _tray.Visible = false;
         _hotkey.Dispose();
         _eventPoll.Dispose();
+        _marketplace.Dispose();
         _launcher.AllowClose();
         _launcher.Close();
         _tray.Dispose();
@@ -248,6 +251,7 @@ internal sealed class TrayAppContext : ApplicationContext
             _tray.Dispose();
             _hotkey.Dispose();
             _eventPoll.Dispose();
+            _marketplace.Dispose();
             _menuOwner.Dispose();
         }
         base.Dispose(disposing);

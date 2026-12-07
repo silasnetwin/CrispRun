@@ -154,6 +154,7 @@ internal sealed class ResultsPanel : Control
                 ResultKind.Converter => "Convert",
                 ResultKind.SystemCommand => "Command",
                 ResultKind.WebSearch => "Web",
+                ResultKind.MarketplacePlugin => "Plugin",
                 ResultKind.App => "App",
                 _ => ""
             };
@@ -221,6 +222,7 @@ internal sealed class ResultsPanel : Control
         if (r.Kind == ResultKind.Calculator) { DrawCalc(g, rect); return; }
         if (r.Kind == ResultKind.Converter) { DrawConvert(g, rect); return; }
         if (r.Kind == ResultKind.SystemCommand) { DrawSystem(g, rect); return; }
+        if (r.Kind == ResultKind.MarketplacePlugin) { DrawPlugin(g, rect); return; }
 
         // generic
         using var pen = new Pen(Color.FromArgb(90, Accent), 1.5f);
@@ -329,6 +331,18 @@ internal sealed class ResultsPanel : Control
         g.DrawEllipse(p, cx - 6, cy - 6, 12, 12);
         g.DrawEllipse(p, cx - 3, cy - 6, 6, 12);
         g.DrawLine(p, cx - 6, cy, cx + 6, cy);
+    }
+
+    private static void DrawPlugin(Graphics g, Rectangle r)
+    {
+        DrawBadgeBg(g, r, Color.FromArgb(52, 46, 92));
+        using var p = new Pen(Color.FromArgb(190, 170, 255), 1.7f);
+        // Simple plug/puzzle mark: a square with a notch
+        var box = new RectangleF(r.Left + 6.5f, r.Top + 6.5f, 11, 11);
+        g.DrawRectangle(p, box.X, box.Y, box.Width, box.Height);
+        using var b = new SolidBrush(Color.FromArgb(190, 170, 255));
+        g.FillRectangle(b, box.X + 3.5f, box.Y - 1.5f, 4, 3);
+        g.FillRectangle(b, box.Right - 1.5f, box.Y + 3.5f, 3, 4);
     }
 
     private static string TrimToWidth(Graphics g, string text, Font font, int maxWidth)

@@ -10,6 +10,7 @@ internal sealed class LauncherForm : Form
     private readonly AppSettings _settings;
     private readonly AppIndex _index;
     private readonly SearchEngine _engine;
+    private readonly MarketplacePluginService _marketplace;
     private readonly TextBox _input;
     private readonly ResultsPanel _resultsPanel;
     private List<SearchResult> _results = new();
@@ -25,11 +26,12 @@ internal sealed class LauncherForm : Form
     private static Color Border => Theme.Current.Border;
     private static Color InputBg => Theme.Current.Surface;
 
-    public LauncherForm(AppSettings settings, AppIndex index)
+    public LauncherForm(AppSettings settings, AppIndex index, MarketplacePluginService marketplace)
     {
         _settings = settings;
         _index = index;
-        _engine = new SearchEngine(_index, _settings, OpenSettingsRequested, TriggerReloadIndex);
+        _marketplace = marketplace;
+        _engine = new SearchEngine(_index, _settings, OpenSettingsRequested, TriggerReloadIndex, _marketplace);
 
         AutoScaleMode = AutoScaleMode.Dpi;
         FormBorderStyle = FormBorderStyle.None;
@@ -476,13 +478,34 @@ internal sealed class LauncherForm : Form
     {
         if (_results.Count == 0) return;
         var r = _results[Math.Clamp(_selectedIndex, 0, _results.Count - 1)];
+
+        // Hint-only results (no action): autocomplete instead of closing.
+        if (r.Execute == null)
+        {
+            CompleteSelection(r);
+            return;
+        }
+
         LaunchSound.Play();
         HideLauncher();
         try
         {
-            r.Execute?.Invoke();
+            r.Execute.Invoke();
         }
         catch (Exception ex) { Program.Log(ex); }
+    }
+
+    private void CompleteSelection(SearchResult r)
+    {
+        string completion = GetCompletionText(r, _input.Text);
+        if (string.IsNullOrWhiteSpace(completion)) return;
+
+        _suppressTextEvents = true;
+        _input.Text = completion;
+        _input.SelectionStart = _input.Text.Length;
+        _input.SelectionLength = 0;
+        _suppressTextEvents = false;
+        RunSearch();
     }
 
     private static string GetCompletionText(SearchResult result, string currentQuery)
@@ -494,10 +517,38 @@ internal sealed class LauncherForm : Form
         {
             ResultKind.Calculator or ResultKind.Converter => result.CopyText ?? result.Title,
             ResultKind.SystemCommand => hasCommandPrefix ? ">" + GetCommandKeyword(result.Title) : GetCommandKeyword(result.Title),
-            ResultKind.WebSearch => q, // keep as-is
+            ResultKind.WebSearch => BuildWebCompletion(result, q),
+            ResultKind.MarketplacePlugin => BuildMarketplaceCompletion(result, q),
             ResultKind.App => result.Title,
             _ => result.Title
         };
+    }
+
+    private static string BuildWebCompletion(SearchResult result, string q)
+    {
+        // For web prefix hints like "g" -> complete to "g "
+        var trimmed = q.Trim();
+        if (trimmed.Length is >= 1 and <= 4 && !trimmed.Contains(' '))
+        {
+            // only complete if it looks like a known prefix hint
+            if (result.Subtitle.Contains("Type a space to search", StringComparison.OrdinalIgnoreCase))
+                return trimmed + " ";
+        }
+        return q;
+    }
+
+    private static string BuildMarketplaceCompletion(SearchResult result, string q)
+    {
+        // Hint results carry the trigger prefix in CopyText (e.g. "snip ")
+        if (!string.IsNullOrWhiteSpace(result.CopyText))
+        {
+            var copy = result.CopyText;
+            // If CopyText is just a term (real execution result), don't use it as completion.
+            // Hint results set CopyText to "prefix ".
+            if (copy.EndsWith(' '))
+                return copy;
+        }
+        return q;
     }
 
     private static string GetCommandKeyword(string title)
@@ -535,7 +586,7 @@ internal sealed class LauncherForm : Form
         _suppressDeactivateClose = true;
         try
         {
-            using var dlg = new SettingsForm(_settings);
+            using var dlg = new SettingsForm(_settings, _marketplace);
             dlg.StartPosition = FormStartPosition.CenterScreen;
             dlg.ShowDialog(this);
             // Hotkey may have changed - notify via event

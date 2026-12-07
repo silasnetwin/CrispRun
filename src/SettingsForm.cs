@@ -20,13 +20,17 @@ internal sealed class SettingsForm : Form
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
     private readonly AppSettings _settings;
+    private readonly MarketplacePluginService? _marketplace;
     private readonly RoundedField _hotkeyField;
+    private readonly ThemedButton _hotkeyResetBtn;
     private readonly ToggleSwitch _autostartToggle;
     private readonly RoundedField _googleField;
     private readonly RoundedField _ytField;
     private readonly RoundedField _ghField;
     private readonly SegmentedControl _themeSegments;
     private readonly Label _status;
+    private readonly Label _marketplaceStatus;
+    private readonly ThemedButton _marketplaceManageLink;
     private readonly ThemedButton _saveBtn;
     private readonly ThemedButton _cancelBtn;
     private readonly ThemedButton _updateLink;
@@ -38,9 +42,10 @@ internal sealed class SettingsForm : Form
 
     private ThemePalette _palette;
 
-    public SettingsForm(AppSettings settings)
+    public SettingsForm(AppSettings settings, MarketplacePluginService? marketplace = null)
     {
         _settings = settings;
+        _marketplace = marketplace;
         _palette = Theme.Resolve(ParseThemeMode(settings.ThemeMode));
 
         Text = "CrispRun - Einstellungen";
@@ -50,7 +55,7 @@ internal sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         ShowInTaskbar = false;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(500, 500);
+        ClientSize = new Size(500, 548);
         Font = new Font("Segoe UI", 9.5f, FontStyle.Regular, GraphicsUnit.Point);
         KeyPreview = true;
         DoubleBuffered = true;
@@ -103,9 +108,16 @@ internal sealed class SettingsForm : Form
 
         // ---- Hotkey -------------------------------------------------------
         var hotkeyLabel = MakeLabel("Globaler Hotkey", 24, 78);
-        _hotkeyField = new RoundedField(settings.Hotkey, readOnly: true) { Location = new Point(140, 72), Size = new Size(332, 32) };
+        _hotkeyField = new RoundedField(settings.Hotkey, readOnly: true) { Location = new Point(140, 72), Size = new Size(242, 32) };
         _hotkeyField.SuppressCaret = true;
         _hotkeyField.Box.KeyDown += HotkeyBox_KeyDown;
+
+        _hotkeyResetBtn = new ThemedButton("Standard")
+        {
+            Location = new Point(390, 72),
+            Size = new Size(82, 32),
+            Font = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point)
+        };
 
         var hint = new Label
         {
@@ -134,13 +146,33 @@ internal sealed class SettingsForm : Form
         var ghLabel = MakeLabel("GitHub-Präfix", 24, 290);
         _ghField = new RoundedField(settings.GitHubPrefix) { Location = new Point(140, 284), Size = new Size(332, 32) };
 
-        // ---- Appearance ---------------------------------------------------
-        var appearanceSection = new SectionHeader("DARSTELLUNG") { Location = new Point(24, 328), Width = 452 };
+        // ---- Marketplace plugins ------------------------------------------
+        int pluginCount = _marketplace?.Count ?? 0;
+        _marketplaceStatus = new Label
+        {
+            Text = $"Crisp Marketplace: {pluginCount} aktive {(pluginCount == 1 ? "Plugin" : "Plugins")} für CrispRun geladen",
+            AutoSize = true,
+            Location = new Point(24, 326),
+            BackColor = Color.Transparent,
+            Tag = "muted"
+        };
 
-        var themeLabel = MakeLabel("Design", 24, 358);
+        _marketplaceManageLink = new ThemedButton("Im CrispLauncher verwalten", ThemedButtonLook.Ghost)
+        {
+            Location = new Point(24, 346),
+            Size = new Size(190, 24),
+            Font = new Font("Segoe UI", 8.75f, FontStyle.Regular, GraphicsUnit.Point),
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+        _marketplaceManageLink.Click += (_, _) => MarketplacePluginService.OpenInCrispLauncher();
+
+        // ---- Appearance ---------------------------------------------------
+        var appearanceSection = new SectionHeader("DARSTELLUNG") { Location = new Point(24, 380), Width = 452 };
+
+        var themeLabel = MakeLabel("Design", 24, 410);
         _themeSegments = new SegmentedControl(["Dunkel", "Hell", "System"])
         {
-            Location = new Point(140, 352),
+            Location = new Point(140, 404),
             Size = new Size(332, 30)
         };
         _themeSegments.SelectedIndex = ThemeModeToIndex(ParseThemeMode(settings.ThemeMode));
@@ -150,47 +182,60 @@ internal sealed class SettingsForm : Form
         // ---- Footer -------------------------------------------------------
         _status = new Label
         {
+            Name = "UpdateStatusLabel",
             Text = "",
             AutoSize = true,
-            Location = new Point(24, 396),
+            Location = new Point(24, 446),
             BackColor = Color.Transparent,
             Tag = "accent"
+        };
+
+        _hotkeyResetBtn.Click += (_, _) =>
+        {
+            _hotkeyField.Box.Text = "Ctrl+Space";
+            _status.ForeColor = _palette.Accent;
+            _status.Text = "Standard-Hotkey wiederhergestellt.";
         };
 
         var version = new Label
         {
             Text = "CrispRun v" + Updater.CurrentVersion,
             AutoSize = true,
-            Location = new Point(24, 460),
+            Location = new Point(24, 508),
             BackColor = Color.Transparent,
             Tag = "muted"
         };
 
         _saveBtn = new ThemedButton("Speichern", ThemedButtonLook.Accent)
         {
-            Location = new Point(274, 414),
+            Location = new Point(274, 462),
             Size = new Size(100, 34)
         };
         _saveBtn.Click += (_, _) => SaveSettings();
 
         _cancelBtn = new ThemedButton("Abbrechen")
         {
-            Location = new Point(386, 414),
+            Location = new Point(386, 462),
             Size = new Size(90, 34)
         };
         _cancelBtn.Click += (_, _) => CancelAndClose();
 
         _updateLink = new ThemedButton("Nach Updates suchen", ThemedButtonLook.Ghost)
         {
-            Location = new Point(130, 456),
+            Location = new Point(130, 504),
             Size = new Size(138, 24),
             Font = new Font("Segoe UI", 8.75f, FontStyle.Regular, GraphicsUnit.Point)
         };
-        _updateLink.Click += (_, _) => _ = Updater.CheckAsync(this, interactive: true);
+        _updateLink.Click += (_, _) =>
+        {
+            _status.ForeColor = _palette.Accent;
+            _status.Text = "Suche nach Updates...";
+            _ = Updater.CheckAsync(this, interactive: true);
+        };
 
         _uninstallLink = new ThemedButton("Deinstallieren", ThemedButtonLook.Ghost)
         {
-            Location = new Point(276, 456),
+            Location = new Point(276, 504),
             Size = new Size(96, 24),
             Font = new Font("Segoe UI", 8.75f, FontStyle.Regular, GraphicsUnit.Point)
         };
@@ -206,15 +251,22 @@ internal sealed class SettingsForm : Form
         AcceptButton = _saveBtn;
         CancelButton = _cancelBtn;
 
-        Controls.AddRange([_header, hotkeyLabel, _hotkeyField, hint,
+        Controls.AddRange([_header, hotkeyLabel, _hotkeyField, _hotkeyResetBtn, hint,
             _autostartToggle, autostartLabel,
             webSection, googleLabel, _googleField, ytLabel, _ytField, ghLabel, _ghField,
+            _marketplaceStatus, _marketplaceManageLink,
             appearanceSection, themeLabel, _themeSegments,
             _status, version, _saveBtn, _cancelBtn, _updateLink, _uninstallLink]);
 
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
         ApplyTheme(_palette);
+
+        if (_marketplace != null)
+        {
+            _marketplace.Changed += Marketplace_Changed;
+            FormClosed += (_, _) => _marketplace.Changed -= Marketplace_Changed;
+        }
     }
 
     private Label MakeLabel(string text, int x, int y) => new()
@@ -348,6 +400,13 @@ internal sealed class SettingsForm : Form
             foreach (var nested in AllControls(child))
                 yield return nested;
         }
+    }
+
+    private void Marketplace_Changed()
+    {
+        if (IsDisposed) return;
+        int pluginCount = _marketplace?.Count ?? 0;
+        _marketplaceStatus.Text = $"Crisp Marketplace: {pluginCount} aktive {(pluginCount == 1 ? "Plugin" : "Plugins")} für CrispRun geladen";
     }
 
     private void HotkeyBox_KeyDown(object? sender, KeyEventArgs e)
@@ -798,6 +857,10 @@ internal sealed class SegmentedControl : Control
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
+        bool light = Painting.IsLight(_palette.Bg);
+        var accent = light ? ColorTranslator.FromHtml("#007AFF") : ColorTranslator.FromHtml("#00E5FF");
+        var activeText = light ? Color.White : ColorTranslator.FromHtml("#091017");
+
         var track = new Rectangle(0, 0, Width - 1, Height - 1);
         using (var trackPath = Painting.Rounded(track, 8))
         using (var trackBrush = new SolidBrush(_palette.Selection))
@@ -807,10 +870,12 @@ internal sealed class SegmentedControl : Control
         for (int i = 0; i < _items.Length; i++)
         {
             var seg = new Rectangle(i * segWidth + 3, 3, segWidth - 6, Height - 7);
-            if (i == SelectedIndex)
+            bool selected = i == SelectedIndex;
+
+            if (selected)
             {
                 using var selPath = Painting.Rounded(seg, 6);
-                using var selBrush = new SolidBrush(Painting.IsLight(_palette.Bg) ? Color.White : _palette.Border);
+                using var selBrush = new SolidBrush(accent);
                 g.FillPath(selBrush, selPath);
             }
             else if (i == _hoverIndex)
@@ -820,8 +885,11 @@ internal sealed class SegmentedControl : Control
                 g.FillPath(hoverBrush, hoverPath);
             }
 
-            var textColor = i == SelectedIndex ? _palette.Text : _palette.Muted;
-            TextRenderer.DrawText(g, _items[i], Font, seg, textColor,
+            var textColor = selected ? activeText : _palette.Muted;
+            using var font = selected
+                ? new Font(Font.FontFamily, Font.Size, FontStyle.Bold, Font.Unit)
+                : new Font(Font.FontFamily, Font.Size, FontStyle.Regular, Font.Unit);
+            TextRenderer.DrawText(g, _items[i], font, seg, textColor,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
         }
     }

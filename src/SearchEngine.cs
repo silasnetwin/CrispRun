@@ -8,13 +8,15 @@ internal sealed class SearchEngine
     private readonly AppSettings _settings;
     private readonly Action _openSettings;
     private readonly Action _reloadIndex;
+    private readonly MarketplacePluginService? _marketplace;
 
-    public SearchEngine(AppIndex index, AppSettings settings, Action openSettings, Action reloadIndex)
+    public SearchEngine(AppIndex index, AppSettings settings, Action openSettings, Action reloadIndex, MarketplacePluginService? marketplace = null)
     {
         _index = index;
         _settings = settings;
         _openSettings = openSettings;
         _reloadIndex = reloadIndex;
+        _marketplace = marketplace;
     }
 
     public List<SearchResult> Search(string query)
@@ -23,12 +25,28 @@ internal sealed class SearchEngine
         if (string.IsNullOrWhiteSpace(query)) return results;
         var q = query.Trim();
 
-        // 1. Web prefix search (explicit only when prefix + space + term)
+        // 1. Marketplace plugin explicit trigger (e.g. "gh silasnetwin/CrispRun", "port 3000")
+        var marketplaceExact = TryMarketplaceExact(q);
+        if (marketplaceExact != null)
+        {
+            results.Add(marketplaceExact);
+            return results;
+        }
+
+        // 2. Web prefix search (explicit only when prefix + space + term)
         var web = WebSearchPlugin.TryMatch(q, _settings);
         if (web != null)
         {
             results.Add(web);
             return results; // explicit intent
+        }
+
+        // Marketplace trigger typed but no term yet (e.g. "snip ", "port ")
+        var marketplaceEmpty = TryMarketplaceEmpty(q);
+        if (marketplaceEmpty != null)
+        {
+            results.Add(marketplaceEmpty);
+            return results;
         }
 
         // Prefix typed but no search term yet (e.g. "g ")
@@ -60,8 +78,11 @@ internal sealed class SearchEngine
         if (prefixHint != null)
             results.Add(prefixHint);
 
+        // Marketplace prefix hints (e.g. "sn" -> "snip ...")
+        results.AddRange(MarketplacePrefixHints(q));
+
         // 7. Fallback web search when no strong direct answer
-        if (calc == null && conv == null && prefixHint == null)
+        if (calc == null && conv == null && prefixHint == null && !results.Any(r => r.Kind == ResultKind.MarketplacePlugin))
         {
             results.Add(WebSearchPlugin.Fallback(q, _settings));
         }
@@ -103,6 +124,108 @@ internal sealed class SearchEngine
         }
 
         return list.OrderByDescending(r => r.Score).Take(8).ToList();
+    }
+
+    private SearchResult? TryMarketplaceExact(string query)
+    {
+        if (_marketplace == null) return null;
+        foreach (var plugin in _marketplace.Snapshot())
+        {
+            var prefix = (plugin.TriggerPrefix ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(prefix)) continue;
+
+            // Accept "prefix term" (space) or "prefix:term" style; also "prefixterm" when prefix already ends with separator in config.
+            string? term = null;
+            if (query.StartsWith(prefix + " ", StringComparison.OrdinalIgnoreCase))
+                term = query[(prefix.Length + 1)..].Trim();
+            else if (prefix.EndsWith(":", StringComparison.Ordinal) && query.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                term = query[prefix.Length..].Trim();
+            else if (query.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && query.Length > prefix.Length
+                     && (char.IsWhiteSpace(query[prefix.Length]) || !char.IsLetterOrDigit(prefix[^1])))
+                term = query[prefix.Length..].Trim();
+
+            if (string.IsNullOrWhiteSpace(term)) continue;
+
+            return BuildMarketplaceResult(plugin, query, term, 1050);
+        }
+        return null;
+    }
+
+    private SearchResult? TryMarketplaceEmpty(string query)
+    {
+        if (_marketplace == null) return null;
+        var q = query.TrimEnd();
+        if (!q.Contains(' ')) return null;
+        var parts = q.Split(' ', 2, StringSplitOptions.None);
+        if (parts.Length < 2 || !string.IsNullOrWhiteSpace(parts[1])) return null;
+        string typedPrefix = parts[0];
+
+        foreach (var plugin in _marketplace.Snapshot())
+        {
+            var prefix = (plugin.TriggerPrefix ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(prefix)) continue;
+            if (string.Equals(typedPrefix, prefix, StringComparison.OrdinalIgnoreCase))
+                return BuildMarketplaceHint(plugin);
+        }
+        return null;
+    }
+
+    private IEnumerable<SearchResult> MarketplacePrefixHints(string query)
+    {
+        if (_marketplace == null) yield break;
+        var q = query.Trim();
+        if (q.Contains(' ')) yield break; // only while typing the trigger token
+
+        foreach (var plugin in _marketplace.Snapshot())
+        {
+            var prefix = (plugin.TriggerPrefix ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(prefix)) continue;
+
+            bool exact = string.Equals(q, prefix, StringComparison.OrdinalIgnoreCase);
+            bool partial = prefix.StartsWith(q, StringComparison.OrdinalIgnoreCase) ||
+                           plugin.Name.StartsWith(q, StringComparison.OrdinalIgnoreCase);
+            if (!exact && !partial) continue;
+
+            // Don't duplicate if an exact trigger-with-term was already handled.
+            yield return new SearchResult
+            {
+                Title = plugin.Name,
+                Subtitle = $"Marketplace-Plugin: tippe \"{prefix} …\" und Enter · {plugin.Category}",
+                Kind = ResultKind.MarketplacePlugin,
+                Score = exact ? 420 : 280,
+                Badge = "plugin",
+                CopyText = prefix + " ",
+                Execute = () => { /* hint only - selecting inserts prefix via Tab/Enter behavior handled by UI */ }
+            };
+        }
+    }
+
+    private static SearchResult BuildMarketplaceResult(MarketplacePlugin plugin, string query, string term, int score)
+    {
+        return new SearchResult
+        {
+            Title = plugin.Name,
+            Subtitle = $"{plugin.Category} · {term}",
+            Kind = ResultKind.MarketplacePlugin,
+            Score = score,
+            Badge = "plugin",
+            CopyText = term,
+            Execute = () => MarketplacePluginService.Execute(plugin, query)
+        };
+    }
+
+    private static SearchResult BuildMarketplaceHint(MarketplacePlugin plugin)
+    {
+        var prefix = (plugin.TriggerPrefix ?? string.Empty).Trim();
+        return new SearchResult
+        {
+            Title = plugin.Name,
+            Subtitle = $"Marketplace-Plugin: tippe nach \"{prefix}\" deinen Begriff und drücke Enter",
+            Kind = ResultKind.MarketplacePlugin,
+            Score = 420,
+            Badge = "plugin",
+            CopyText = prefix + " "
+        };
     }
 
     internal static int FuzzyScore(string query, string target)
