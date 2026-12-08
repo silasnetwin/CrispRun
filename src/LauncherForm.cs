@@ -684,7 +684,7 @@ internal sealed class LauncherForm : Form
         _suppressDeactivateClose = true;
         try
         {
-            using var dlg = new SettingsForm(_settings, _marketplace);
+            using var dlg = new SettingsForm(_settings, _marketplace, HotkeyRegistrar);
             _settingsForm = dlg;
             dlg.StartPosition = FormStartPosition.CenterScreen;
             dlg.ShowDialog(this);
@@ -704,6 +704,9 @@ internal sealed class LauncherForm : Form
     }
 
     public event Action? SettingsApplied;
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Func<string, bool>? HotkeyRegistrar { get; set; }
 
 
     private void TryRegisterClipboardListener()

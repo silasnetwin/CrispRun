@@ -4,6 +4,8 @@ internal static class NativeTrayMenu
 {
     private const uint MF_STRING = 0x00000000;
     private const uint MF_SEPARATOR = 0x00000800;
+    private const uint MF_CHECKED = 0x00000008;
+    private const uint MF_UNCHECKED = 0x00000000;
     private const uint TPM_RETURNCMD = 0x0100;
     private const uint TPM_RIGHTBUTTON = 0x0002;
     private const uint TPM_BOTTOMALIGN = 0x0020;
@@ -83,7 +85,7 @@ internal static class NativeTrayMenu
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
     private struct POINT { public int X; public int Y; }
 
-    internal sealed record MenuItem(uint Id, string Text, bool Separator = false);
+    internal sealed record MenuItem(uint Id, string Text, bool Separator = false, bool Checked = false);
 
     public static uint? Show(IntPtr ownerHwnd, params MenuItem[] items)
     {
@@ -99,7 +101,10 @@ internal static class NativeTrayMenu
                 if (item.Separator)
                     AppendMenuW(hMenu, MF_SEPARATOR, UIntPtr.Zero, null);
                 else
-                    AppendMenuW(hMenu, MF_STRING, (UIntPtr)item.Id, item.Text);
+                {
+                    uint flags = MF_STRING | (item.Checked ? MF_CHECKED : MF_UNCHECKED);
+                    AppendMenuW(hMenu, flags, (UIntPtr)item.Id, item.Text);
+                }
             }
 
             GetCursorPos(out POINT pt);

@@ -6,6 +6,7 @@ namespace CrispRun;
 internal sealed class AppSettings
 {
     public string Hotkey { get; set; } = "Ctrl+Space";
+    public bool SuppressHotkeyInFullscreen { get; set; } = true;
     public string ThemeMode { get; set; } = "Dark";
     public bool Autostart { get; set; } = true;
     public bool PlayLaunchSound { get; set; } = true;

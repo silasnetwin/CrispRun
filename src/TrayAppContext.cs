@@ -27,7 +27,7 @@ internal sealed class TrayAppContext : ApplicationContext
         _index = new AppIndex();
         _marketplace = new MarketplacePluginService();
 
-        _hotkeyWindow = new HotkeyWindow(() => ToggleLauncher());
+        _hotkeyWindow = new HotkeyWindow(() => ToggleLauncher(), ShouldSuppressHotkey);
         _hotkey = new HotkeyManager(_hotkeyWindow.Handle, 1);
         ApplyHotkey();
 
@@ -100,6 +100,15 @@ internal sealed class TrayAppContext : ApplicationContext
         catch { }
     }
 
+    private bool _gameModeEnabled;
+
+    private bool ShouldSuppressHotkey()
+    {
+        if (_gameModeEnabled) return true;
+        if (_settings.SuppressHotkeyInFullscreen && NativeMethods.IsFullscreenAppActive()) return true;
+        return false;
+    }
+
     private void ShowNativeMenu()
     {
         const uint CMD_OPEN = 1;
@@ -109,12 +118,15 @@ internal sealed class TrayAppContext : ApplicationContext
 
         const uint CMD_UNINSTALL = 5;
         const uint CMD_UPDATE = 6;
+        const uint CMD_GAMEMODE = 7;
 
         string hotkey = string.IsNullOrWhiteSpace(_settings.Hotkey) ? string.Empty : $"\t{_settings.Hotkey}";
         var selected = NativeTrayMenu.Show(_menuOwner.Handle,
             new NativeTrayMenu.MenuItem(CMD_OPEN, $"CrispRun öffnen{hotkey}"),
             new NativeTrayMenu.MenuItem(CMD_RELOAD, "Index neu laden"),
             new NativeTrayMenu.MenuItem(CMD_UPDATE, "Nach Updates suchen..."),
+            new NativeTrayMenu.MenuItem(0, string.Empty, Separator: true),
+            new NativeTrayMenu.MenuItem(CMD_GAMEMODE, "Spielmodus (Hotkeys pausieren)", Checked: _gameModeEnabled),
             new NativeTrayMenu.MenuItem(0, string.Empty, Separator: true),
             new NativeTrayMenu.MenuItem(CMD_SETTINGS, "Einstellungen..."),
             new NativeTrayMenu.MenuItem(CMD_UNINSTALL, "Deinstallieren..."),
@@ -129,6 +141,7 @@ internal sealed class TrayAppContext : ApplicationContext
             case CMD_SETTINGS: OpenSettings(); break;
             case CMD_UPDATE: _ = Updater.CheckAsync(EnsureLauncher(), interactive: true); break;
             case CMD_UNINSTALL: Uninstall(); break;
+            case CMD_GAMEMODE: _gameModeEnabled = !_gameModeEnabled; break;
             case CMD_EXIT: ExitApp(); break;
         }
     }
@@ -163,6 +176,7 @@ internal sealed class TrayAppContext : ApplicationContext
             // Keep the window alive for instant reopen. Hiding already trims memory.
             DisposeOnHide = false
         };
+        _launcher.HotkeyRegistrar = (hotkey) => _hotkey.Register(hotkey);
         _launcher.SettingsApplied += OnSettingsApplied;
         _ = _launcher.Handle; // ensure handle exists so first show has no init lag
         return _launcher;
@@ -324,10 +338,12 @@ internal sealed class TrayAppContext : ApplicationContext
 internal sealed class HotkeyWindow : NativeWindow, IDisposable
 {
     private readonly Action _onHotkey;
+    private readonly Func<bool>? _shouldSuppress;
 
-    public HotkeyWindow(Action onHotkey)
+    public HotkeyWindow(Action onHotkey, Func<bool>? shouldSuppress = null)
     {
         _onHotkey = onHotkey;
+        _shouldSuppress = shouldSuppress;
         CreateHandle(new CreateParams());
     }
 
@@ -335,7 +351,8 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable
     {
         if (m.Msg == NativeMethods.WM_HOTKEY)
         {
-            _onHotkey();
+            if (_shouldSuppress?.Invoke() != true)
+                _onHotkey();
             return;
         }
         base.WndProc(ref m);

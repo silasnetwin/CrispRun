@@ -21,10 +21,12 @@ internal sealed class SettingsForm : Form
 
     private readonly AppSettings _settings;
     private readonly MarketplacePluginService? _marketplace;
+    private readonly Func<string, bool>? _tryRegisterHotkey;
     private readonly RoundedField _hotkeyField;
     private readonly ThemedButton _hotkeyResetBtn;
     private readonly ToggleSwitch _autostartToggle;
     private readonly ToggleSwitch _soundToggle;
+    private readonly ToggleSwitch _suppressFullscreenToggle;
     private readonly ThemedButton _soundTestBtn;
     private readonly RoundedField _googleField;
     private readonly RoundedField _ytField;
@@ -44,10 +46,11 @@ internal sealed class SettingsForm : Form
 
     private ThemePalette _palette;
 
-    public SettingsForm(AppSettings settings, MarketplacePluginService? marketplace = null)
+    public SettingsForm(AppSettings settings, MarketplacePluginService? marketplace = null, Func<string, bool>? tryRegisterHotkey = null)
     {
         _settings = settings;
         _marketplace = marketplace;
+        _tryRegisterHotkey = tryRegisterHotkey;
         _palette = Theme.Resolve(ParseThemeMode(settings.ThemeMode));
 
         Text = "CrispRun - Einstellungen";
@@ -57,7 +60,7 @@ internal sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         ShowInTaskbar = false;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(500, 578);
+        ClientSize = new Size(500, 608);
         Font = new Font("Segoe UI", 9.5f, FontStyle.Regular, GraphicsUnit.Point);
         KeyPreview = true;
         DoubleBuffered = true;
@@ -149,17 +152,21 @@ internal sealed class SettingsForm : Form
         };
         _soundTestBtn.Click += (_, _) => LaunchSound.Play();
 
+        _suppressFullscreenToggle = new ToggleSwitch { Location = new Point(24, 200) };
+        _suppressFullscreenToggle.IsOn = settings.SuppressHotkeyInFullscreen;
+        var suppressFullscreenLabel = MakeLabel("Hotkeys in Vollbild-Spielen automatisch pausieren", 74, 203);
+
         // ---- Web search ---------------------------------------------------
-        var webSection = new SectionHeader("WEB-SUCHE") { Location = new Point(24, 220), Width = 452 };
+        var webSection = new SectionHeader("WEB-SUCHE") { Location = new Point(24, 250), Width = 452 };
 
-        var googleLabel = MakeLabel("Google-Präfix", 24, 248);
-        _googleField = new RoundedField(settings.SearchEnginePrefix) { Location = new Point(140, 242), Size = new Size(332, 32) };
+        var googleLabel = MakeLabel("Google-Präfix", 24, 278);
+        _googleField = new RoundedField(settings.SearchEnginePrefix) { Location = new Point(140, 272), Size = new Size(332, 32) };
 
-        var ytLabel = MakeLabel("YouTube-Präfix", 24, 288);
-        _ytField = new RoundedField(settings.YouTubePrefix) { Location = new Point(140, 282), Size = new Size(332, 32) };
+        var ytLabel = MakeLabel("YouTube-Präfix", 24, 318);
+        _ytField = new RoundedField(settings.YouTubePrefix) { Location = new Point(140, 312), Size = new Size(332, 32) };
 
-        var ghLabel = MakeLabel("GitHub-Präfix", 24, 328);
-        _ghField = new RoundedField(settings.GitHubPrefix) { Location = new Point(140, 322), Size = new Size(332, 32) };
+        var ghLabel = MakeLabel("GitHub-Präfix", 24, 358);
+        _ghField = new RoundedField(settings.GitHubPrefix) { Location = new Point(140, 352), Size = new Size(332, 32) };
 
         // ---- Marketplace plugins ------------------------------------------
         int pluginCount = _marketplace?.Count ?? 0;
@@ -167,14 +174,14 @@ internal sealed class SettingsForm : Form
         {
             Text = MarketplaceStatusText(pluginCount),
             AutoSize = true,
-            Location = new Point(24, 364),
+            Location = new Point(24, 394),
             BackColor = Color.Transparent,
             Tag = "muted"
         };
 
         _marketplaceManageLink = new LinkButton("Im CrispLauncher verwalten")
         {
-            Location = new Point(24, 365),
+            Location = new Point(24, 395),
             Size = new Size(170, 18)
         };
         _marketplaceManageLink.Click += (_, _) => MarketplacePluginService.OpenInCrispLauncher();
@@ -184,12 +191,12 @@ internal sealed class SettingsForm : Form
         LayoutMarketplaceLink();
 
         // ---- Appearance ---------------------------------------------------
-        var appearanceSection = new SectionHeader("DARSTELLUNG") { Location = new Point(24, 410), Width = 452 };
+        var appearanceSection = new SectionHeader("DARSTELLUNG") { Location = new Point(24, 440), Width = 452 };
 
-        var themeLabel = MakeLabel("Design", 24, 440);
+        var themeLabel = MakeLabel("Design", 24, 470);
         _themeSegments = new SegmentedControl(["Dunkel", "Hell", "System"])
         {
-            Location = new Point(140, 434),
+            Location = new Point(140, 464),
             Size = new Size(332, 30)
         };
         _themeSegments.SelectedIndex = ThemeModeToIndex(ParseThemeMode(settings.ThemeMode));
@@ -202,7 +209,7 @@ internal sealed class SettingsForm : Form
             Name = "UpdateStatusLabel",
             Text = "",
             AutoSize = true,
-            Location = new Point(24, 476),
+            Location = new Point(24, 506),
             BackColor = Color.Transparent,
             Tag = "accent"
         };
@@ -218,28 +225,28 @@ internal sealed class SettingsForm : Form
         {
             Text = "CrispRun v" + Updater.CurrentVersion,
             AutoSize = true,
-            Location = new Point(24, 538),
+            Location = new Point(24, 568),
             BackColor = Color.Transparent,
             Tag = "muted"
         };
 
         _saveBtn = new ThemedButton("Speichern", ThemedButtonLook.Accent)
         {
-            Location = new Point(274, 492),
+            Location = new Point(274, 522),
             Size = new Size(100, 34)
         };
         _saveBtn.Click += (_, _) => SaveSettings();
 
         _cancelBtn = new ThemedButton("Abbrechen")
         {
-            Location = new Point(386, 492),
+            Location = new Point(386, 522),
             Size = new Size(90, 34)
         };
         _cancelBtn.Click += (_, _) => CancelAndClose();
 
         _updateLink = new LinkButton("Nach Updates suchen")
         {
-            Location = new Point(130, 540),
+            Location = new Point(130, 570),
             Size = new Size(138, 18)
         };
         _updateLink.Click += (_, _) =>
@@ -251,7 +258,7 @@ internal sealed class SettingsForm : Form
 
         _uninstallLink = new LinkButton("Deinstallieren")
         {
-            Location = new Point(276, 540),
+            Location = new Point(276, 570),
             Size = new Size(96, 18)
         };
         _uninstallLink.Click += (_, _) =>
@@ -269,6 +276,7 @@ internal sealed class SettingsForm : Form
         Controls.AddRange([_header, hotkeyLabel, _hotkeyField, _hotkeyResetBtn, hint,
             _autostartToggle, autostartLabel,
             _soundToggle, soundLabel, _soundTestBtn,
+            _suppressFullscreenToggle, suppressFullscreenLabel,
             webSection, googleLabel, _googleField, ytLabel, _ytField, ghLabel, _ghField,
             _marketplaceStatus, _marketplaceManageLink,
             appearanceSection, themeLabel, _themeSegments,
@@ -483,12 +491,17 @@ internal sealed class SettingsForm : Form
             return;
         }
 
-        _settings.Hotkey = HotkeyManager.Normalize(hotkey);
+        string normalizedHotkey = HotkeyManager.Normalize(hotkey);
+        bool hotkeyChanged = !string.Equals(_settings.Hotkey, normalizedHotkey, StringComparison.OrdinalIgnoreCase);
+
+        // Apply + persist settings first so the hotkey is saved even if registration fails.
+        _settings.Hotkey = normalizedHotkey;
         _settings.SearchEnginePrefix = SanitizePrefix(_googleField.Box.Text, "g");
         _settings.YouTubePrefix = SanitizePrefix(_ytField.Box.Text, "yt");
         _settings.GitHubPrefix = SanitizePrefix(_ghField.Box.Text, "gh");
         _settings.Autostart = _autostartToggle.IsOn;
         _settings.PlayLaunchSound = _soundToggle.IsOn;
+        _settings.SuppressHotkeyInFullscreen = _suppressFullscreenToggle.IsOn;
         _settings.ThemeMode = IndexToThemeMode(_themeSegments.SelectedIndex) switch
         {
             ThemeMode.Light => "Light",
@@ -496,6 +509,17 @@ internal sealed class SettingsForm : Form
             _ => "Dark"
         };
         _settings.Save();
+
+        if (_tryRegisterHotkey != null)
+        {
+            bool ok = _tryRegisterHotkey(normalizedHotkey);
+            if (!ok)
+            {
+                _status.ForeColor = Color.Orange;
+                _status.Text = "Hotkey gespeichert, aber Registrierung fehlgeschlagen (belegt). Bitte andere Kombination wählen.";
+                return;
+            }
+        }
 
         _status.ForeColor = _palette.Accent;
         _status.Text = "Gespeichert.";
