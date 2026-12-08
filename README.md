@@ -5,7 +5,7 @@
 <h1 align="center">CrispRun</h1>
 
 <p align="center">
-  <strong>Ultra-fast, lightweight Windows 11 command launcher, calculator &amp; unit converter.</strong>
+  <strong>Ultra-fast, lightweight Windows command launcher, calculator & unit converter.</strong>
 </p>
 
 <p align="center">
@@ -17,38 +17,34 @@
 </p>
 
 <p align="center">
-  A Spotlight / Raycast-inspired launcher for Windows 11 - built native in C# and WinForms for instant startup, zero flicker, and a tiny memory footprint.
-
+  A Spotlight / Raycast-inspired launcher for Windows — built natively in C# and WinForms for instant startup, zero flicker, and a tiny memory footprint.
 </p>
 
 ---
 
 ## Install
 
-Download the newest **`CrispRun.exe`** from the [latest release](https://github.com/silasnetwin/CrispRun/releases/latest), put it anywhere you like (e.g. `C:\Users\<you>\CrispRun`) and run it. No installer is needed.
+Download the latest **`CrispRun.exe`** from the [Releases](https://github.com/silasnetwin/CrispRun/releases/latest) page, place it anywhere you like (for example `C:\Users\<you>\CrispRun`), and run it. No installer is required.
 
 After the first start you can:
-- pin it via the tray menu and enable **Start with Windows** in the settings,
-- open it any time with `Ctrl + Space`.
+- pin it via the tray menu and enable **Start with Windows** in settings
+- open it anytime with `Ctrl + Space`
 
-CrispRun **updates itself**: it checks GitHub for a newer release on startup (and via *Nach Updates suchen...* in the tray menu) and installs it on request.
-
----
+CrispRun can **update itself** by checking GitHub releases on startup (and via *Check for updates...* in the tray menu).
 
 ## Features
 
-- **Instant launcher bar** - Opens in under 20 ms with a global hotkey, centered at the top third of your active monitor.
-- **App & Start Menu search** - Indexes `.lnk`, `.exe`, and UWP / Start Menu apps in the background (Start Menu folders, `shell:AppsFolder`, and Registry App Paths) with real icons, fuzzy matching, and frequency ranking.
-- **Live calculator** - Type math directly and get the answer as the top result. Supports `+ - * / ^ %`, parentheses, and functions like `sqrt`, `sin`, `cos`, `tan`, `log`, `ln`.
-- **Unit & currency converter** - Convert units offline and currencies with a daily cached rate feed.
-- **System commands** - Lock, sleep, restart, shut down, empty the recycle bin, show/copy your local IP, reload the index, or open settings.
-- **Web quick search** - Jump to Google, YouTube, or GitHub with short prefixes, or fall back to a web search.
-- **Tray-first** - Runs quietly in the system tray with a native Windows 11 context menu (incl. update check and uninstall).
-- **Dark & Light mode** - Dark `#141820` Fluent look or an Apple-inspired light theme (`#F5F5F7` / white, `#1D1D1F` ink, `#007AFF` accent), or follow Windows.
-- **Auto updater** - Checks the latest GitHub release and installs it in place on request.
-- **No bloat** - Native WinForms, no Electron, no WebView2, no background services.
+- **Instant launcher bar** — opens quickly with a global hotkey, centered near the top of the active monitor
+- **App & Start Menu search** — indexes `.lnk`, `.exe`, UWP / Start Menu apps, and Registry App Paths with icons, fuzzy matching, and frequency ranking
+- **Live calculator** — type math directly and get the answer as the top result (`+ - * / ^ %`, parentheses, `sqrt`, `sin`, `cos`, `tan`, `log`, `ln`)
+- **Unit & currency converter** — offline unit conversion and daily-cached currency rates
+- **System commands** — lock, sleep, restart, shut down, empty recycle bin, show/copy local IP, reload index, open settings
+- **Web quick search** — Google/YouTube/GitHub prefixes with fallback web search
+- **Tray-first experience** — native Windows tray menu and minimal background footprint
+- **Dark & Light mode** — dark, light, or follow system
+- **No bloat** — native WinForms, no Electron, no WebView2, no background services
 
-## Plugin Examples
+## Plugin / Query Examples
 
 | Type | Example | Result |
 |---|---|---|
@@ -62,7 +58,7 @@ CrispRun **updates itself**: it checks GitHub for a newer release on startup (an
 | Units | `2 h in min` | `120 min` |
 | Currency | `150 usd in eur` | converted with cached daily rates |
 | Currency | `50 eur in chf` | converted with cached daily rates |
-| System | `lock` / `sleep` / `shutdown` / `restart` | run the matching system action |
+| System | `lock` / `sleep` / `shutdown` / `restart` | runs the matching system action |
 | System | `ip` | shows and copies your local IP |
 | Web | `g crisp launcher` | Google search |
 | Web | `yt lofi` | YouTube search |
@@ -95,29 +91,26 @@ CrispRun **updates itself**: it checks GitHub for a newer release on startup (an
 
 ## Settings
 
-CrispRun stores its settings in `%AppData%\CrispRun\settings.json` and currency rates in `%AppData%\CrispRun\rates.json`.
+Settings are stored in `%AppData%\CrispRun\settings.json` and currency rates in `%AppData%\CrispRun\rates.json`.
 
-Configurable options:
+Configurable options include:
 - Global hotkey (default: `Ctrl + Space`)
 - Web search prefixes (`g`, `yt`, `gh`)
 - Start with Windows (autostart)
-- Appearance: `Dark`, `Light` or `System`
+- Appearance (`Dark`, `Light`, or `System`)
 
-Uninstalling from the tray menu removes the autostart entry and the Start Menu shortcut, and asks whether all CrispRun data should be deleted too.
+Uninstalling from the tray menu removes the autostart entry and Start Menu shortcut, and can optionally remove local CrispRun data.
 
 ## Performance
 
-CrispRun is designed to stay out of your way:
-
-- **Native WinForms** on .NET 10 - no browser runtime
+- **Native WinForms** on .NET 10 (no browser runtime)
 - **Background app indexing** at startup
-- **Instant search** - results are recomputed on every keystroke without debounce lag
-- **Asynchronous icon loading** - shell icons never block the UI thread
+- **Instant search** on each keystroke
+- **Asynchronous icon loading** (UI stays responsive)
 - **Local-first** calculator and unit conversion
-- **Daily cached exchange rates** from `open.er-api.com` (works offline after the first fetch)
-- **Low idle footprint** (typically around ~25 MB on a clean idle)
+- **Daily cached exchange rates** (offline after first fetch)
 
-## Build
+## Build from Source
 
 Requirements:
 - Windows 11
@@ -141,22 +134,22 @@ The executable will be at `publish\CrispRun.exe`.
 
 ```text
 CrispRun/
-  assets/               # Icons and launch sound
-  src/
-    Plugins/            # Calculator, converter, system commands, web search
-    AppIndex.cs         # Start menu / AppsFolder / App Paths indexing
-    IconCache.cs        # Async shell icon extraction (keeps transparency)
-    LauncherForm.cs     # Spotlight-style launcher UI
-    NativeTrayMenu.cs   # Native Win32 tray popup menu
-    ResultsPanel.cs     # Result list painting
-    SearchEngine.cs     # Result ranking and orchestration
-    SettingsForm.cs     # Settings window
-    Theme.cs            # Dark / Light / System palette
-    Updater.cs          # GitHub release auto updater
-    Program.cs          # Single-instance entry point
-  app.ico
-  CrispRun.csproj
-  README.md
+├── assets/               # Icons and launch sound
+├── src/
+│   ├── Plugins/          # Calculator, converter, system commands, web search
+│   ├── AppIndex.cs       # Start menu / AppsFolder / App Paths indexing
+│   ├── IconCache.cs      # Async shell icon extraction
+│   ├── LauncherForm.cs   # Spotlight-style launcher UI
+│   ├── NativeTrayMenu.cs # Native Win32 tray popup menu
+│   ├── ResultsPanel.cs   # Result list painting
+│   ├── SearchEngine.cs   # Result ranking and orchestration
+│   ├── SettingsForm.cs   # Settings window
+│   ├── Theme.cs          # Dark / Light / System palette
+│   ├── Updater.cs        # GitHub release auto updater
+│   └── Program.cs        # Single-instance entry point
+├── app.ico
+├── CrispRun.csproj
+└── README.md
 ```
 
 ## License
