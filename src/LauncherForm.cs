@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using CrispRun.Plugins;
@@ -260,6 +260,23 @@ internal sealed class LauncherForm : Form
     {
         _shownAt = DateTime.UtcNow;
         _marketplace.EnsureLoaded();
+        if (!_index.IsBuilt)
+        {
+            _index.EnsureBuiltAsync(() =>
+            {
+                try
+                {
+                    if (IsDisposed || !IsHandleCreated) return;
+                    BeginInvoke(() =>
+                    {
+                        if (IsDisposed || !Visible) return;
+                        var q = _input.Text;
+                        if (!string.IsNullOrWhiteSpace(q)) RunSearchNow(q);
+                    });
+                }
+                catch { }
+            });
+        }
         PositionOnActiveMonitor();
         _suppressTextEvents = true;
         _input.Text = string.Empty;

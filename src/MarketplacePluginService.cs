@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
@@ -17,9 +17,10 @@ internal sealed class MarketplacePlugin
     public string ScriptOrPayload { get; set; } = "";
     public string Category { get; set; } = "";
     public string Author { get; set; } = "";
+    public bool Enabled { get; set; } = true;
 }
 
-internal sealed class MarketplacePluginService : IDisposable
+internal class MarketplacePluginService : IDisposable
 {
     private static readonly string SuiteDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CrispSuite");
     private static readonly string ActivePluginsPath = Path.Combine(SuiteDir, "active-plugins.json");
@@ -62,6 +63,7 @@ internal sealed class MarketplacePluginService : IDisposable
             var json = File.ReadAllText(ActivePluginsPath);
             var list = JsonSerializer.Deserialize<List<MarketplacePlugin>>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new List<MarketplacePlugin>();
             var filtered = list.Where(p => string.Equals(p.TargetApp, "CrispRun", StringComparison.OrdinalIgnoreCase))
+                               .Where(p => p.Enabled)
                                .Where(p => !string.IsNullOrWhiteSpace(p.Name) || !string.IsNullOrWhiteSpace(p.TriggerPrefix))
                                .ToList();
             lock (_gate) _plugins = filtered;
@@ -207,6 +209,32 @@ internal sealed class MarketplacePluginService : IDisposable
                             var url = root.TryGetProperty("url", out var u) ? u.GetString() ?? "" : "";
                             if (string.IsNullOrWhiteSpace(url)) url = "https://www.google.com/search?q={query}";
                             OpenUrl(Substitute(url, term));
+                            return true;
+                        }
+                    case "copytext":
+                    case "copy":
+                        {
+                            var text = root.TryGetProperty("text", out var t) ? t.GetString() ?? "" : term;
+                            CopyToClipboard(Substitute(text, term));
+                            return true;
+                        }
+                    case "process":
+                    case "run":
+                        {
+                            var file = root.TryGetProperty("file", out var f) ? f.GetString() ?? "" : (root.TryGetProperty("path", out var p) ? p.GetString() ?? "" : (root.TryGetProperty("exe", out var e) ? e.GetString() ?? "" : ""));
+                            var args = root.TryGetProperty("args", out var a) ? a.GetString() ?? "" : "";
+                            file = Substitute(file, term);
+                            args = Substitute(args, term);
+                            if (!string.IsNullOrWhiteSpace(file))
+                                Process.Start(new ProcessStartInfo { FileName = file, Arguments = args, UseShellExecute = true });
+                            return true;
+                        }
+                    case "powershell":
+                    case "ps1":
+                    case "script":
+                        {
+                            var script = root.TryGetProperty("scriptFile", out var sf) ? sf.GetString() ?? "" : (root.TryGetProperty("file", out var f2) ? f2.GetString() ?? "" : (root.TryGetProperty("path", out var p2) ? p2.GetString() ?? "" : ""));
+                            RunPowerShellScriptForPlugin(plugin, script, term);
                             return true;
                         }
                     case "ports":
@@ -496,6 +524,85 @@ internal sealed class MarketplacePluginService : IDisposable
     }
 
     private static void OpenUrl(string url) { try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch (Exception ex) { Program.Log(ex); } }
+
+    public static List<string> RunPluginScriptLines(MarketplacePlugin plugin, string term)
+    {
+        var lines = new List<string>();
+        try
+        {
+            var payload = (plugin.ScriptOrPayload ?? "").Trim();
+            string script = "";
+            if (payload.StartsWith("{") && payload.EndsWith("}"))
+            {
+                using var doc = JsonDocument.Parse(payload);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    var root = doc.RootElement;
+                    script = root.TryGetProperty("scriptFile", out var sf) ? sf.GetString() ?? "" : (root.TryGetProperty("file", out var f) ? f.GetString() ?? "" : (root.TryGetProperty("path", out var p) ? p.GetString() ?? "" : ""));
+                }
+            }
+            else if (payload.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
+            {
+                script = payload;
+            }
+            if (string.IsNullOrWhiteSpace(script)) return lines;
+
+            var pluginDir = Path.Combine(SuiteDir, "plugins", plugin.Id ?? "");
+            Directory.CreateDirectory(pluginDir);
+            var full = Path.IsPathRooted(script) ? script : Path.GetFullPath(Path.Combine(pluginDir, script));
+            if (!File.Exists(full)) { lines.Add("[Plugin-Fehler] Script nicht gefunden: " + script); return lines; }
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + full + "\" \"" + (term ?? "").Replace("\"", "`\"") + "\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                WorkingDirectory = pluginDir,
+                StandardOutputEncoding = System.Text.Encoding.UTF8,
+                StandardErrorEncoding = System.Text.Encoding.UTF8
+            };
+            using var proc = Process.Start(psi);
+            if (proc == null) return lines;
+            if (!proc.WaitForExit(4000))
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { }
+                lines.Add("[Plugin-Fehler] Script Timeout (4s).");
+                return lines;
+            }
+            var stdout = proc.StandardOutput.ReadToEnd();
+            foreach (var line in stdout.Replace("\r\n", "\n").Split('\n'))
+            {
+                var t = line.TrimEnd();
+                if (!string.IsNullOrWhiteSpace(t)) lines.Add(t);
+            }
+        }
+        catch (Exception ex) { Program.Log(ex); lines.Add("[Plugin-Fehler] " + ex.Message); }
+        return lines;
+    }
+
+    private static void RunPowerShellScriptForPlugin(MarketplacePlugin plugin, string script, string term)
+    {
+        try
+        {
+            var pluginDir = Path.Combine(SuiteDir, "plugins", plugin.Id ?? "");
+            Directory.CreateDirectory(pluginDir);
+            var full = Path.IsPathRooted(script) ? script : Path.GetFullPath(Path.Combine(pluginDir, script));
+            if (!File.Exists(full)) { ShowToast("Plugin-Script nicht gefunden: " + script); return; }
+            var psi = new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + full + "\" \"" + (term ?? "").Replace("\"", "`\"") + "\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = pluginDir
+            };
+            Process.Start(psi);
+        }
+        catch (Exception ex) { Program.Log(ex); ShowToast("Plugin-Fehler: " + ex.Message); }
+    }
 
     public static void CopyToClipboard(string text) { try { Clipboard.SetText(text ?? string.Empty); } catch (Exception ex) { Program.Log(ex); } }
 

@@ -1,4 +1,4 @@
-﻿using System.Text.RegularExpressions;
+using System.Text.RegularExpressions;
 using CrispRun.Plugins;
 
 namespace CrispRun;
@@ -317,7 +317,31 @@ if (!prefixMatch && !prefixExact && !nameMatch) continue;
                     }
                 }
                 // generic: single actionable result
-                results.Add(new SearchResult { Title = name, Subtitle = $"{plugin.Category} · {term}", Kind = ResultKind.MarketplacePlugin, Score = 1100, Badge = "plugin", CopyText = term, Execute = () => MarketplacePluginService.Execute(plugin, q) });
+                var payload = (plugin.ScriptOrPayload ?? "").Trim();
+                bool isPs = payload.Contains("action", StringComparison.OrdinalIgnoreCase) && (payload.Contains("powershell", StringComparison.OrdinalIgnoreCase) || payload.Contains("script", StringComparison.OrdinalIgnoreCase) || payload.Contains("ps1", StringComparison.OrdinalIgnoreCase));
+                if (!isPs && payload.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)) isPs = true;
+                if (isPs)
+                {
+                    // Run script only when user provided a term (or explicit space) to avoid blocking UI on mere prefix hover.
+                    bool hasTerm = q.StartsWith(prefix + " ", StringComparison.OrdinalIgnoreCase) || (q.Length > prefix.Length && !string.IsNullOrWhiteSpace(term));
+                    if (!hasTerm)
+                    {
+                        results.Add(new SearchResult { Title = name, Subtitle = $"{plugin.Category} - tippe: {prefix} <text>", Kind = ResultKind.MarketplacePlugin, Score = 1100, Badge = "plugin", CopyText = prefix + " " });
+                        return results;
+                    }
+                    var lines = MarketplacePluginService.RunPluginScriptLines(plugin, term);
+                    if (lines.Count > 0)
+                    {
+                        int score = 1200;
+                        foreach (var line in lines.Take(10))
+                        {
+                            var lineCopy = line;
+                            results.Add(new SearchResult { Title = line, Subtitle = $"{plugin.Name} - Enter kopiert", Kind = ResultKind.MarketplacePlugin, Score = score--, Badge = "plugin", CopyText = lineCopy, Execute = () => MarketplacePluginService.CopyToClipboard(lineCopy) });
+                        }
+                        return results;
+                    }
+                }
+                results.Add(new SearchResult { Title = name, Subtitle = $"{plugin.Category} - {term}", Kind = ResultKind.MarketplacePlugin, Score = 1100, Badge = "plugin", CopyText = term, Execute = () => MarketplacePluginService.Execute(plugin, q) });
                 return results;
             }
 

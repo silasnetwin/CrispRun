@@ -61,24 +61,26 @@ internal sealed class TrayAppContext : ApplicationContext
         // Apply autostart setting
         ApplyAutostart(_settings.Autostart);
 
-        // Prewarm index and launcher so the first hotkey shows the window immediately.
-        _ = Task.Run(() =>
-        {
-            try { _index.Build(); }
-            catch (Exception ex) { Program.Log(ex); }
-            try { _marketplace.EnsureLoaded(); }
-            catch (Exception ex) { Program.Log(ex); }
-        });
+        // Keep startup ultra-light: do NOT build the app index here.
+        // Index/marketplace are loaded lazily on first open (Ctrl+Space).
         _sync?.Post(_ =>
         {
             try { EnsureLauncher(); }
             catch (Exception ex) { Program.Log(ex); }
         }, null);
 
-        // One-time startup trim: release JIT/startup working set.
+        // One-time startup trim: compact LOH and release JIT/startup working set.
         _ = Task.Run(async () =>
         {
-            await Task.Delay(2500).ConfigureAwait(false);
+            await Task.Delay(600).ConfigureAwait(false);
+            try
+            {
+                System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                GC.WaitForPendingFinalizers();
+                GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            }
+            catch { }
             LauncherForm.ScheduleMemoryTrimStatic();
         });
     }

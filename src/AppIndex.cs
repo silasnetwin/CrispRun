@@ -8,6 +8,8 @@ internal sealed class AppIndex
 {
     private readonly List<AppEntry> _entries = new();
     private readonly object _lock = new();
+    private volatile bool _built;
+    public bool IsBuilt => _built;
     public IReadOnlyList<AppEntry> Entries
     {
         get { lock (_lock) return _entries.ToList(); }
@@ -15,12 +17,23 @@ internal sealed class AppIndex
 
     public Task BuildAsync() => Task.Run(Build);
 
+    public void EnsureBuiltAsync(Action? onBuilt = null)
+    {
+        if (_built) { onBuilt?.Invoke(); return; }
+        Task.Run(() =>
+        {
+            try { Build(); }
+            finally { onBuilt?.Invoke(); }
+        });
+    }
+
     public void Clear()
     {
         lock (_lock)
         {
             _entries.Clear();
         }
+        _built = false;
     }
 
     public void Build()
@@ -97,6 +110,7 @@ internal sealed class AppIndex
             _entries.Clear();
             _entries.AddRange(list);
         }
+        _built = true;
     }
 
     private static bool ShouldSkipStartMenu(string name, string path)
